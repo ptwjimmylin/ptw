@@ -277,10 +277,18 @@ function renderKpis(){
   document.getElementById('kpis').innerHTML=cards.map(function(c,i){
     return '<div class="card" style="border-left-color:'+colors[i]+'" onclick="kpiClick(\''+c[3]+'\')"><h3>'+esc(c[0])+'</h3><span class="kpi-value" data-kpi="'+c[4]+'">'+esc(c[1])+'</span><small class="kpi-hint">'+esc(c[2])+'</small></div>';}).join('');
 }
+function isMobileLayout(){
+  return window.matchMedia('(max-width: 768px)').matches;
+}
+function recordsAnchor(){
+  return document.getElementById(isMobileLayout() ? 'mobileRecords' : 'detailTable') || document.getElementById('recordsSection');
+}
 function kpiClick(t){
   if(t==='OVERDUE'){document.getElementById('fState').value='AR';document.getElementById('fAging').value='OVERDUE';}
   else {document.getElementById('fState').value=t;document.getElementById('fAging').value='ALL';}
-  renderTable();document.getElementById('detailTable').scrollIntoView({behavior:'smooth'});
+  renderTable();
+  var target=recordsAnchor();
+  if(target) target.scrollIntoView({behavior:'smooth', block:'start'});
 }
 function adjustmentNote(company, raw){
   var adj=chartAdj(company);
@@ -304,6 +312,19 @@ function renderRank(){
     var share=tot?c.amt/tot*100:0;
     return '<tr class="'+(curCompany===c.company?'sel':'')+'" data-company="'+esc(c.company)+'" data-net-ar="'+c.amt+'" onclick="pickCompany('+attrJs(c.company)+')"><td>'+(i+1)+'</td><td><b>'+esc(c.company)+'</b>'+adjustmentNote(c.company, c.raw)+'</td><td class="red">'+usd(c.amt)+'</td><td><div class="bar"><i style="width:'+Math.max(0,share)+'%"></i></div><small>'+(tot?share.toFixed(1):0)+'%</small></td><td class="'+(c.od>0?'red':'')+'">'+usd(c.od)+'</td><td>'+c.n+'</td><td>'+esc(c.oldest||'—')+'</td><td>'+(c.maxAge>=0?c.maxAge:'—')+'</td></tr>';}).join('')+
     '<tr style="font-weight:700;background:#f1f5f9"><td></td><td>TOTAL<div class="adj-note">明細未收 '+usd(rawTot)+' + Chart 調整後淨額</div></td><td class="red" data-rank-total="'+tot+'">'+usd(tot)+'</td><td></td><td class="red">'+usd(sum(list,function(c){return c.od;}))+'</td><td>'+ar.length+'</td><td></td><td></td></tr>';
+  var mobileRank=document.getElementById('mobileRank');
+  if(mobileRank){
+    mobileRank.innerHTML=list.map(function(c,i){
+      var share=tot?c.amt/tot*100:0;
+      return '<article class="m-rank'+(curCompany===c.company?' sel':'')+'" data-company="'+esc(c.company)+'" data-net-ar="'+c.amt+'" onclick="pickCompany('+attrJs(c.company)+')">'+
+        '<div class="m-rank-top"><b>'+(i+1)+'. '+esc(c.company)+'</b><span class="m-amt">'+usd(c.amt)+'</span></div>'+
+        adjustmentNote(c.company, c.raw)+
+        '<div class="bar"><i style="width:'+Math.max(0,share)+'%"></i></div>'+
+        '<div class="m-rank-share">'+(tot?share.toFixed(1):0)+'% · Overdue '+usd(c.od)+' · '+c.n+' 筆 · 最大帳齡 '+(c.maxAge>=0?c.maxAge+' 天':'—')+'</div>'+
+        '</article>';
+    }).join('')+
+    '<article class="m-rank" data-rank-total="'+tot+'"><div class="m-rank-top"><b>TOTAL</b><span class="m-amt">'+usd(tot)+'</span></div><div class="adj-note">明細未收 '+usd(rawTot)+' + Chart 調整後淨額 · '+ar.length+' 筆</div></article>';
+  }
   var mx=0,bk={};BUCKETS.forEach(function(b){bk[b[0]]=0;});
   ar.forEach(function(r){bk[bucket(r)]+=r.amount;});BUCKETS.forEach(function(b){mx=Math.max(mx,bk[b[0]]);});
   document.getElementById('agingChart').innerHTML=BUCKETS.map(function(b){
@@ -381,13 +402,48 @@ function stateBadge(r){
 }
 function actionButtons(r){
   var paidBtn=r.state==='Paid'
-    ? '<button type="button" class="paid-btn" onclick="togglePaid('+attrJs(r.id)+')">Unpaid</button>'
-    : '<button type="button" class="paid-btn" onclick="togglePaid('+attrJs(r.id)+')">Paid</button>';
+    ? '<button type="button" class="paid-btn" onclick="event.stopPropagation();togglePaid('+attrJs(r.id)+')">Unpaid</button>'
+    : '<button type="button" class="paid-btn" onclick="event.stopPropagation();togglePaid('+attrJs(r.id)+')">Paid</button>';
   return '<div class="action-btns">'+
-    '<button type="button" class="edit-btn" onclick="editRecord('+attrJs(r.id)+')">編輯</button>'+
+    '<button type="button" class="edit-btn" onclick="event.stopPropagation();editRecord('+attrJs(r.id)+')">編輯</button>'+
     paidBtn+
-    '<button type="button" class="del-btn" onclick="deleteRecord('+attrJs(r.id)+')">刪除</button>'+
+    '<button type="button" class="del-btn" onclick="event.stopPropagation();deleteRecord('+attrJs(r.id)+')">刪除</button>'+
     '</div>';
+}
+function mobileActionButtons(r){
+  var paidLabel=r.state==='Paid' ? 'Mark Unpaid' : 'Mark Paid';
+  var paidBtn='<button type="button" class="paid-btn" onclick="event.stopPropagation();togglePaid('+attrJs(r.id)+')">'+paidLabel+'</button>';
+  return '<div class="action-btns">'+
+    '<button type="button" class="edit-btn" onclick="event.stopPropagation();editRecord('+attrJs(r.id)+')">Edit 編輯</button>'+
+    paidBtn+
+    '<button type="button" class="del-btn" onclick="event.stopPropagation();deleteRecord('+attrJs(r.id)+')">Delete 刪除</button>'+
+    '</div>';
+}
+function mobileRecordCard(r){
+  var ids=[r.docNo, r.poNo].filter(Boolean).join(' · ') || '—';
+  var bits=[];
+  if(r.site) bits.push(r.site);
+  bits.push(ids);
+  if(r.category) bits.push(r.category);
+  var age=r.state==='AR' ? (r.ageDays==null ? '無日期' : ('帳齡 '+r.ageDays+' 天')) : '';
+  var openTag=r.kind==='open_po_labor'?'<div class="openpo-tag">Open-PO labor · 可編輯</div>':'';
+  return '<article class="m-card" data-id="'+esc(r.id)+'">'+
+    '<div class="m-card-top"><b>'+esc(r.company)+'</b><span class="m-amt">'+usd(r.amount)+'</span></div>'+
+    '<div class="m-card-meta">'+esc(bits.join(' · '))+'</div>'+
+    '<div class="m-card-desc">'+esc(r.description||'—')+'</div>'+
+    openTag+
+    '<div class="m-card-status">'+stateBadge(r)+(age?'<span class="m-age">'+esc(age)+'</span>':'')+'</div>'+
+    mobileActionButtons(r)+
+    '</article>';
+}
+function renderMobileRecords(list){
+  var box=document.getElementById('mobileRecords');
+  if(!box) return;
+  if(!list.length){
+    box.innerHTML='<div class="m-card" style="text-align:center;color:#64748b">找不到符合條件的紀錄</div>';
+    return;
+  }
+  box.innerHTML=list.map(mobileRecordCard).join('');
 }
 function renderTable(){
   var list=filtered().slice();
@@ -396,11 +452,17 @@ function renderTable(){
   var total=sum(list,function(r){return r.amount;});
   document.getElementById('recordCountBadge').textContent='顯示 '+list.length+' / '+REC.length+' 筆 · 合計 '+usd(total);
   var tb=document.querySelector('#detailTable tbody');
-  if(!list.length){tb.innerHTML='<tr><td colspan="14" style="text-align:center;padding:20px;color:#64748b">找不到符合條件的紀錄</td></tr>';renderRank();return;}
+  if(!list.length){
+    tb.innerHTML='<tr><td colspan="14" style="text-align:center;padding:20px;color:#64748b">找不到符合條件的紀錄</td></tr>';
+    renderMobileRecords(list);
+    renderRank();
+    return;
+  }
   tb.innerHTML=list.map(function(r){
     var o=overdueDays(r);
     var openTag=r.kind==='open_po_labor'?'<div class="openpo-tag">Open-PO labor · 可編輯</div>':'';
-    return '<tr><td>'+actionButtons(r)+'</td><td>'+esc(r.quoteDate||'')+'</td><td><b>'+esc(r.company)+'</b></td><td>'+esc(r.site)+'</td><td>'+esc(r.docNo)+'</td><td>'+esc(r.poNo)+'</td><td>'+esc(r.category)+openTag+'</td><td class="desc-cell">'+esc(r.description)+'</td><td><b>'+usd(r.amount)+'</b></td><td>'+stateBadge(r)+'</td><td title="'+esc(r.agingBasis||'')+'">'+esc(r.agingDate||'—')+'</td><td>'+(r.ageDays==null?'—':r.ageDays)+'</td><td class="'+(o>0?'red':'')+'">'+(o==null?'—':o)+'</td><td>'+esc(r.remark||'')+((r.flags&&r.flags.length)?'<div class="flagtxt">⚑ '+esc(r.flags.join('; '))+'</div>':'')+'</td></tr>';}).join('');
+    return '<tr data-id="'+esc(r.id)+'"><td>'+actionButtons(r)+'</td><td>'+esc(r.quoteDate||'')+'</td><td><b>'+esc(r.company)+'</b></td><td>'+esc(r.site)+'</td><td>'+esc(r.docNo)+'</td><td>'+esc(r.poNo)+'</td><td>'+esc(r.category)+openTag+'</td><td class="desc-cell">'+esc(r.description)+'</td><td><b>'+usd(r.amount)+'</b></td><td>'+stateBadge(r)+'</td><td title="'+esc(r.agingBasis||'')+'">'+esc(r.agingDate||'—')+'</td><td>'+(r.ageDays==null?'—':r.ageDays)+'</td><td class="'+(o>0?'red':'')+'">'+(o==null?'—':o)+'</td><td>'+esc(r.remark||'')+((r.flags&&r.flags.length)?'<div class="flagtxt">⚑ '+esc(r.flags.join('; '))+'</div>':'')+'</td></tr>';}).join('');
+  renderMobileRecords(list);
   renderRank();
 }
 function renderAnnual(){
@@ -741,6 +803,22 @@ function resetToBaseline(){
 document.addEventListener('keydown', function(e){
   if(e.key==='Escape') closeModal();
 });
+
+var foldReady=false;
+function syncFoldDefaults(){
+  var chartFold=document.getElementById('chartFold');
+  if(chartFold && chartFold.dataset.userToggled!=='1') chartFold.open=!isMobileLayout();
+}
+['chartFold','changesFold'].forEach(function(id){
+  var el=document.getElementById(id);
+  if(!el) return;
+  el.addEventListener('toggle', function(){
+    if(foldReady) el.dataset.userToggled='1';
+  });
+});
+syncFoldDefaults();
+foldReady=true;
+window.addEventListener('resize', syncFoldDefaults);
 
 document.getElementById('metaRef').textContent='截至 '+D.meta.referenceDate;
 document.getElementById('noteBar').innerHTML='📌 <b>AR 定義：</b>Headline Total AR Outstanding 對齊 Excel Chart 淨額（Net AR）：明細未收（Processed=TRUE 且 Paid≠TRUE，另加 U OPEN PO 的 open-PO labor）+ TSMC Credit − AR 01/01。基準淨額 <b>$314,439.75</b>。幣別：USD。<b>帳齡/Overdue 參考日 '+D.meta.referenceDate+'</b>；Excel 無 due date，Overdue 依上方 Payment Terms 假設計算。';

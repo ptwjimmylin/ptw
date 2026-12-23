@@ -13,7 +13,7 @@
 <header>
   <div class="brand-header">
     <img src="logo.png" alt="Company Logo" class="company-logo" onerror="this.style.display='none'">
-    <div>
+    <div class="brand-text">
       <h1>PTW Revenue & AR Tracker (USD)</h1>
       <span class="subtitle">Enterprise Accounts Receivable &amp; Project Management · 資料來源：最新 Excel（<span id="metaRef"></span>）</span>
     </div>
@@ -24,10 +24,10 @@
         <option value="30" selected>Net 30</option><option value="45">Net 45</option><option value="60">Net 60</option><option value="90">Net 90</option>
       </select>
     </label>
-    <button type="button" class="btn-primary" onclick="openAddModal()">➕ Add New Record (新增紀錄)</button>
-    <button type="button" class="btn-export" onclick="exportToExcel()">📊 Export Excel</button>
-    <button type="button" class="btn-reset" id="resetBaselineBtn" onclick="resetToBaseline()">↺ Reset to Excel Baseline (重置回原始資料)</button>
-    <a class="btn-secondary legacy-link" href="legacy/index.html">舊版 Tracker</a>
+    <button type="button" class="btn-primary" onclick="openAddModal()"><span class="lbl-full">➕ Add New Record (新增紀錄)</span><span class="lbl-short">➕ Add 新增</span></button>
+    <button type="button" class="btn-export" onclick="exportToExcel()"><span class="lbl-full">📊 Export Excel</span><span class="lbl-short">📊 Export</span></button>
+    <button type="button" class="btn-reset" id="resetBaselineBtn" onclick="resetToBaseline()"><span class="lbl-full">↺ Reset to Excel Baseline (重置回原始資料)</span><span class="lbl-short">↺ Reset 重置</span></button>
+    <a class="btn-secondary legacy-link" href="legacy/index.html"><span class="lbl-full">舊版 Tracker</span><span class="lbl-short">舊版</span></a>
   </div>
 </header>
 
@@ -43,25 +43,32 @@
   <h2>🔴 哪些公司欠我們錢？ Who owes PTW (AR Outstanding by Company)</h2>
   <p class="hint">Headline AR 對齊 Excel Chart Net AR（明細未收 + Credit − AR 01/01）。點選公司列即可篩選下方明細。Overdue 以所選 Payment Terms 計算（Excel 內沒有 due date，預設 Net 30 為假設）。</p>
   <div class="two-col">
-    <div class="tscroll rank-scroll"><table id="rankTable"><thead><tr>
+    <div class="tscroll rank-scroll desktop-table"><table id="rankTable"><thead><tr>
       <th>#</th><th>Company</th><th>Net AR Outstanding (USD)</th><th>佔比</th><th>Overdue (USD)</th><th>未收筆數</th><th>最舊帳齡起算日</th><th>最大帳齡(天)</th></tr></thead><tbody></tbody></table></div>
-    <div><h3 class="sub">Aging 分布（USD）</h3><div id="agingChart"></div></div>
+    <div id="mobileRank" class="mobile-rank"></div>
+    <div class="aging-panel"><h3 class="sub">Aging 分布（USD）</h3><div id="agingChart"></div></div>
   </div>
 </section>
 
 <section class="table-container" id="chartSection">
-  <h2>Excel Chart 總表對照 (Excel Chart Summary)</h2>
-  <p class="hint" id="chartHint">以下數字取自 Excel Chart 工作表基準值。Add / Edit / Delete / Mark Paid 會即時把明細差額套用到 Total、Paid 與 Net AR。</p>
-  <div id="chartSummary"></div>
+  <details class="fold" id="chartFold" open>
+    <summary class="fold-summary">
+      <h2>Excel Chart 總表對照 (Excel Chart Summary)</h2>
+      <span class="fold-toggle">展開 / 收合</span>
+    </summary>
+    <p class="hint" id="chartHint">以下數字取自 Excel Chart 工作表基準值。Add / Edit / Delete / Mark Paid 會即時把明細差額套用到 Total、Paid 與 Net AR。</p>
+    <p class="hint mobile-scroll-hint">表格較寬時可左右滑動查看完整欄位。</p>
+    <div id="chartSummary"></div>
+  </details>
 </section>
 
-<section class="table-container">
+<section class="table-container" id="recordsSection">
   <div class="head-row">
     <div class="head-row-left">
       <h2>未收款明細 Detailed AR Items</h2>
       <span id="recordCountBadge" class="badge badge-neutral">0</span>
     </div>
-    <button type="button" class="btn-primary btn-compact" onclick="openAddModal()">➕ Add New Record (新增紀錄)</button>
+    <button type="button" class="btn-primary btn-compact" onclick="openAddModal()"><span class="lbl-full">➕ Add New Record (新增紀錄)</span><span class="lbl-short">➕ Add 新增</span></button>
   </div>
   <div class="filter-bar">
     <select id="fState" onchange="renderTable()">
@@ -80,22 +87,28 @@
       <option value="91-180">91–180 天</option><option value="180+">180+ 天</option><option value="nodate">無日期</option>
     </select>
     <input type="text" id="fKeyword" class="search-box" placeholder="🔍 搜尋 Doc / PO / 說明 / 廠別 / 備註..." oninput="renderTable()">
-    <button type="button" class="btn-secondary" style="padding:8px 14px;font-size:13px" onclick="resetFilters()">清除篩選 (Reset)</button>
+    <button type="button" class="btn-secondary btn-filter-reset" onclick="resetFilters()">清除篩選 (Reset)</button>
   </div>
-  <div class="table-scroll"><table id="detailTable"><thead><tr></tr></thead><tbody></tbody></table></div>
+  <div class="table-scroll desktop-table"><table id="detailTable"><thead><tr></tr></thead><tbody></tbody></table></div>
+  <div id="mobileRecords" class="mobile-records"></div>
 </section>
 
 <section class="table-container">
   <div class="head-row"><h2>Annual Revenue by Customer（年度客戶收入統計 - Paid, USD）</h2>
-    <label>Year: <select id="yearFilter" onchange="renderAnnual()" style="width:auto;display:inline-block"></select></label></div>
-  <div class="tscroll" style="max-height:240px"><table><thead><tr><th>Customer</th><th>Paid Revenue (USD)</th><th>AR Outstanding (USD)</th><th>Total Records (USD)</th></tr></thead><tbody id="annual"></tbody></table></div>
+    <label class="year-label">Year: <select id="yearFilter" onchange="renderAnnual()"></select></label></div>
+  <div class="tscroll annual-scroll"><table><thead><tr><th>Customer</th><th>Paid Revenue (USD)</th><th>AR Outstanding (USD)</th><th>Total Records (USD)</th></tr></thead><tbody id="annual"></tbody></table></div>
   <p class="hint">年份以報價日 (Quote Date) 為準。此表 Paid / AR 以該年度明細加總；公司 Headline Net AR 另含 Chart 的 Credit 與 AR 01/01 調整。</p>
 </section>
 
 <section class="table-container" id="changes">
-  <h2>🔁 與舊版網頁 (Google Sheet 資料) 的差異</h2>
-  <p class="hint" id="changeHint">此區塊顯示原始 Excel 與舊版網頁的差異，不受本機新增／編輯／刪除影響。</p>
-  <div id="changeBox"></div>
+  <details class="fold" id="changesFold">
+    <summary class="fold-summary">
+      <h2>🔁 與舊版網頁 (Google Sheet 資料) 的差異</h2>
+      <span class="fold-toggle">展開 / 收合</span>
+    </summary>
+    <p class="hint" id="changeHint">此區塊顯示原始 Excel 與舊版網頁的差異，不受本機新增／編輯／刪除影響。</p>
+    <div id="changeBox"></div>
+  </details>
 </section>
 
 <div id="recordModal" class="modal-overlay" onclick="closeModalOnBackdrop(event)">
