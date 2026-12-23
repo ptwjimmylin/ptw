@@ -5,175 +5,189 @@
     font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
 }
 
+html, body {
+    max-width: 100%;
+    overflow-x: hidden;
+}
+
 body {
-    /* 高質感企業科技藍漸層 + 柔和光暈層次 */
     background-color: #e2e8f0;
-    background-image: 
+    background-image:
         radial-gradient(at 0% 0%, rgba(56, 189, 248, 0.28) 0px, transparent 50%),
         radial-gradient(at 100% 0%, rgba(37, 99, 235, 0.22) 0px, transparent 50%),
         radial-gradient(at 100% 100%, rgba(14, 165, 233, 0.18) 0px, transparent 50%),
         linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 45%, #dbeafe 100%);
     background-attachment: fixed;
     min-height: 100vh;
-    padding: 22px 26px;
+    padding: 10px 12px 16px;
     color: #0f172a;
 }
 
-/* 頂部品牌橫幅：純白高對比襯托公司 Logo */
 header {
     display: flex;
     justify-content: space-between;
     align-items: center;
     flex-wrap: wrap;
-    gap: 14px;
-    margin-bottom: 20px;
+    gap: 8px 12px;
+    margin-bottom: 8px;
     background: rgba(255, 255, 255, 0.96);
     backdrop-filter: blur(12px);
-    padding: 16px 24px;
-    border-radius: 14px;
+    padding: 8px 12px;
+    border-radius: 10px;
     border: 1px solid rgba(147, 197, 253, 0.8);
-    box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.08), 0 2px 6px -1px rgba(37, 99, 235, 0.05);
+    box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.08), 0 1px 4px -1px rgba(37, 99, 235, 0.05);
 }
 
-/* 公司 Logo 與標題排版 */
 .brand-header {
     display: flex;
     align-items: center;
-    gap: 16px;
+    gap: 10px;
+    min-width: 0;
+}
+
+.brand-text {
+    min-width: 0;
 }
 
 .company-logo {
-    height: 48px;
+    height: 32px;
     width: auto;
-    max-width: 200px;
+    max-width: 140px;
     object-fit: contain;
-    padding: 2px;
-    border-radius: 6px;
+    padding: 1px;
+    border-radius: 4px;
+    flex-shrink: 0;
 }
 
 header h1 {
-    font-size: 23px;
+    font-size: 17px;
     font-weight: 800;
     background: linear-gradient(90deg, #0f172a 0%, #1d4ed8 100%);
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
-    letter-spacing: -0.5px;
-    line-height: 1.25;
+    letter-spacing: -0.3px;
+    line-height: 1.2;
 }
 
 .subtitle {
-    font-size: 12px;
+    font-size: 11px;
     color: #64748b;
     font-weight: 500;
-    letter-spacing: 0.2px;
+    letter-spacing: 0.1px;
+    display: block;
 }
 
-/* 可點擊互動 Dashboard 卡片（玻璃擬態質感） */
 .dashboard {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-    gap: 18px;
-    margin-bottom: 20px;
+    grid-template-columns: repeat(5, minmax(0, 1fr));
+    gap: 8px;
+    margin-bottom: 8px;
 }
 
 .card {
     background: rgba(255, 255, 255, 0.92);
     backdrop-filter: blur(10px);
-    padding: 20px 24px;
-    border-radius: 14px;
-    box-shadow: 0 6px 16px -4px rgba(15, 23, 42, 0.07);
+    padding: 8px 10px 9px;
+    border-radius: 10px;
+    box-shadow: 0 3px 10px -4px rgba(15, 23, 42, 0.07);
     border: 1px solid rgba(255, 255, 255, 0.9);
-    border-left: 5px solid #2563eb;
+    border-left: 4px solid #2563eb;
     cursor: pointer;
-    transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1);
+    transition: all 0.18s cubic-bezier(0.4, 0, 0.2, 1);
+    min-width: 0;
 }
 
-.card:nth-child(1) { border-left-color: #059669; } /* Revenue 翡翠綠強調線 */
-.card:nth-child(2) { border-left-color: #d97706; } /* Pending AR 琥珀金強調線 */
-.card:nth-child(3) { border-left-color: #2563eb; } /* Active Projects 科技藍強調線 */
+.card:nth-child(1) { border-left-color: #059669; }
+.card:nth-child(2) { border-left-color: #d97706; }
+.card:nth-child(3) { border-left-color: #2563eb; }
 
 .card:hover {
-    transform: translateY(-4px);
+    transform: translateY(-2px);
     background: #ffffff;
-    box-shadow: 0 14px 24px -6px rgba(37, 99, 235, 0.16);
+    box-shadow: 0 8px 16px -6px rgba(37, 99, 235, 0.16);
 }
 
 .card.active-filter {
     background: linear-gradient(135deg, #ffffff 0%, #eff6ff 100%);
-    box-shadow: 0 0 0 2px #2563eb, 0 12px 20px -4px rgba(37, 99, 235, 0.2);
+    box-shadow: 0 0 0 2px #2563eb, 0 8px 14px -4px rgba(37, 99, 235, 0.2);
 }
 
 .card h3 {
-    font-size: 12.5px;
+    font-size: 10.5px;
     text-transform: uppercase;
-    letter-spacing: 0.6px;
+    letter-spacing: 0.3px;
     color: #64748b;
-    margin-bottom: 6px;
+    margin-bottom: 3px;
     font-weight: 700;
+    line-height: 1.25;
 }
 
 .card span.kpi-value {
-    font-size: 28px;
+    font-size: 20px;
     font-weight: 800;
     color: #0f172a;
     display: block;
+    line-height: 1.15;
+    word-break: break-word;
 }
 
 .card small.kpi-hint {
     display: block;
-    margin-top: 6px;
-    font-size: 11.5px;
+    margin-top: 3px;
+    font-size: 10.5px;
     color: #3b82f6;
     font-weight: 500;
+    line-height: 1.3;
 }
 
-/* 區塊容器 */
 .table-container {
     background: rgba(255, 255, 255, 0.95);
     backdrop-filter: blur(10px);
-    padding: 22px 24px;
-    border-radius: 14px;
-    margin-bottom: 20px;
+    padding: 10px 12px;
+    border-radius: 10px;
+    margin-bottom: 8px;
     border: 1px solid rgba(255, 255, 255, 0.9);
-    box-shadow: 0 8px 20px -4px rgba(15, 23, 42, 0.06);
+    box-shadow: 0 4px 12px -4px rgba(15, 23, 42, 0.06);
+    min-width: 0;
+    max-width: 100%;
 }
 
 h2 {
-    font-size: 17.5px;
+    font-size: 14.5px;
     font-weight: 700;
     color: #0f172a;
+    line-height: 1.3;
 }
 
-/* 按鈕樣式 */
 .btn-primary {
-    padding: 10px 18px;
+    padding: 6px 12px;
     background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%);
     color: white;
     border: none;
-    border-radius: 8px;
+    border-radius: 7px;
     cursor: pointer;
-    font-size: 14px;
+    font-size: 12.5px;
     font-weight: 600;
     transition: all 0.18s;
-    box-shadow: 0 4px 10px rgba(37, 99, 235, 0.3);
+    box-shadow: 0 3px 8px rgba(37, 99, 235, 0.28);
 }
 
 .btn-primary:hover {
     background: linear-gradient(135deg, #1d4ed8 0%, #1e40af 100%);
     transform: translateY(-1px);
-    box-shadow: 0 6px 14px rgba(37, 99, 235, 0.38);
+    box-shadow: 0 5px 12px rgba(37, 99, 235, 0.34);
 }
 
 .btn-primary:disabled { background: #94a3b8; cursor: not-allowed; transform: none; box-shadow: none; }
 
 .btn-secondary {
-    padding: 9px 16px;
+    padding: 6px 12px;
     background-color: #64748b;
     color: white;
     border: none;
-    border-radius: 8px;
+    border-radius: 7px;
     cursor: pointer;
-    font-size: 13.5px;
+    font-size: 12.5px;
     font-weight: 600;
     transition: background-color 0.15s;
 }
@@ -184,40 +198,39 @@ h2 {
     background: linear-gradient(135deg, #059669 0%, #047857 100%);
     color: white;
     border: none;
-    padding: 10px 18px;
-    border-radius: 8px;
+    padding: 6px 12px;
+    border-radius: 7px;
     cursor: pointer;
-    font-size: 14px;
+    font-size: 12.5px;
     font-weight: 600;
     transition: all 0.18s;
-    box-shadow: 0 4px 10px rgba(5, 150, 105, 0.25);
+    box-shadow: 0 3px 8px rgba(5, 150, 105, 0.22);
 }
 
 .btn-export:hover {
     transform: translateY(-1px);
-    box-shadow: 0 6px 14px rgba(5, 150, 105, 0.35);
+    box-shadow: 0 5px 12px rgba(5, 150, 105, 0.32);
 }
 
-/* 搜尋與篩選列 */
 .filter-bar {
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 6px;
     align-items: center;
     background: #f1f5f9;
-    padding: 12px 14px;
-    border-radius: 10px;
+    padding: 8px 10px;
+    border-radius: 8px;
     border: 1px solid #cbd5e1;
-    margin: 14px 0;
+    margin: 8px 0;
 }
 
 .filter-bar input, .filter-bar select {
     width: auto;
-    min-width: 150px;
-    padding: 8px 12px;
+    min-width: 128px;
+    padding: 6px 8px;
     border: 1px solid #cbd5e1;
-    border-radius: 7px;
-    font-size: 13.5px;
+    border-radius: 6px;
+    font-size: 12.5px;
     background-color: #ffffff;
     color: #1e293b;
 }
@@ -230,17 +243,22 @@ h2 {
 
 .filter-bar input.search-box {
     flex: 1;
-    min-width: 240px;
+    min-width: 180px;
 }
 
-/* 加高明細表格可視範圍 */
+.btn-filter-reset {
+    padding: 6px 10px;
+    font-size: 12px;
+}
+
 .table-scroll {
     overflow-x: auto;
-    max-height: 620px;
+    max-height: 460px;
     overflow-y: auto;
     border: 1px solid #cbd5e1;
-    border-radius: 10px;
+    border-radius: 8px;
     background: #fff;
+    max-width: 100%;
 }
 
 table {
@@ -250,10 +268,10 @@ table {
 }
 
 th, td {
-    padding: 11px 13px;
+    padding: 6px 8px;
     text-align: left;
     border-bottom: 1px solid #e2e8f0;
-    font-size: 13.5px;
+    font-size: 12.5px;
 }
 
 th {
@@ -272,17 +290,17 @@ tbody tr:hover {
 
 .action-btns {
     display: flex;
-    gap: 6px;
+    gap: 4px;
 }
 
 .edit-btn {
     background-color: #0284c7;
     color: white;
     border: none;
-    padding: 5px 10px;
+    padding: 4px 8px;
     border-radius: 5px;
     cursor: pointer;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
 }
 
@@ -292,20 +310,19 @@ tbody tr:hover {
     background-color: #ef4444;
     color: white;
     border: none;
-    padding: 5px 10px;
+    padding: 4px 8px;
     border-radius: 5px;
     cursor: pointer;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
 }
 
 .del-btn:hover { background-color: #dc2626; }
 
-/* 狀態徽章 */
 .badge {
-    padding: 4px 9px;
+    padding: 2px 7px;
     border-radius: 6px;
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     display: inline-block;
 }
@@ -314,7 +331,6 @@ tbody tr:hover {
 .badge-partial { background-color: #dbeafe; color: #1e40af; }
 .badge-neutral { background-color: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
 
-/* 彈出視窗 (Modal) 遮罩與本體 */
 .modal-overlay {
     display: none;
     position: fixed;
@@ -327,7 +343,7 @@ tbody tr:hover {
     z-index: 999;
     justify-content: center;
     align-items: center;
-    padding: 20px;
+    padding: 12px;
 }
 
 .modal-overlay.show {
@@ -337,18 +353,18 @@ tbody tr:hover {
 .modal-box {
     background: #ffffff;
     width: 100%;
-    max-width: 920px;
+    max-width: 860px;
     max-height: 90vh;
     overflow-y: auto;
-    border-radius: 16px;
-    padding: 26px 30px;
+    border-radius: 12px;
+    padding: 16px 18px;
     border: 1px solid #bfdbfe;
     box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
     animation: modalFadeIn 0.2s ease-out;
 }
 
 @keyframes modalFadeIn {
-    from { opacity: 0; transform: translateY(-15px) scale(0.98); }
+    from { opacity: 0; transform: translateY(-10px) scale(0.98); }
     to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
@@ -356,24 +372,30 @@ tbody tr:hover {
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
     border-bottom: 1px solid #e2e8f0;
-    padding-bottom: 14px;
-    margin-bottom: 18px;
+    padding-bottom: 8px;
+    margin-bottom: 12px;
+}
+
+.modal-header h2 {
+    font-size: 16px;
 }
 
 .modal-close {
     background: #f1f5f9;
     border: none;
-    width: 34px;
-    height: 34px;
+    width: 32px;
+    height: 32px;
     border-radius: 50%;
-    font-size: 18px;
+    font-size: 16px;
     color: #475569;
     cursor: pointer;
     display: flex;
     align-items: center;
     justify-content: center;
     transition: all 0.15s;
+    flex-shrink: 0;
 }
 
 .modal-close:hover {
@@ -383,29 +405,30 @@ tbody tr:hover {
 
 .form-grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-    gap: 14px;
-    margin-bottom: 20px;
+    grid-template-columns: repeat(auto-fill, minmax(170px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
 }
 
 .form-group {
     display: flex;
     flex-direction: column;
+    min-width: 0;
 }
 
 .form-group label {
-    font-size: 12px;
+    font-size: 11.5px;
     font-weight: 600;
     color: #475569;
-    margin-bottom: 5px;
+    margin-bottom: 3px;
 }
 
 .form-group input, .form-group select {
     width: 100%;
-    padding: 9px 11px;
+    padding: 7px 9px;
     border: 1px solid #cbd5e1;
-    border-radius: 7px;
-    font-size: 13.5px;
+    border-radius: 6px;
+    font-size: 13px;
     background-color: #f8fafc;
 }
 
@@ -419,7 +442,26 @@ tbody tr:hover {
 .modal-footer {
     display: flex;
     justify-content: flex-end;
-    gap: 10px;
+    gap: 8px;
     border-top: 1px solid #e2e8f0;
-    padding-top: 16px;
+    padding-top: 10px;
+}
+
+.year-label {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #334155;
+}
+
+.year-label select {
+    width: auto;
+    display: inline-block;
+    padding: 4px 8px;
+    border: 1px solid #cbd5e1;
+    border-radius: 6px;
+    font-size: 12.5px;
+}
+
+.annual-scroll {
+    max-height: 180px;
 }
