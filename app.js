@@ -263,7 +263,7 @@ function fillCompanyChoices(){
 }
 
 function resetFilters(){curCompany='ALL';['fCompany','fSite','fCat','fAging'].forEach(function(i){document.getElementById(i).value='ALL';});document.getElementById('fState').value='AR';document.getElementById('fKeyword').value='';renderRank();renderTable();}
-var COLS=[['quoteDate','Quote Date'],['company','Company'],['site','Site'],['docNo','PTW Doc No'],['poNo','Customer PO'],['category','Category'],['description','Description'],['amount','Amount (USD)'],['state','Status'],['agingDate','Aging Start'],['ageDays','Age (days)'],['overdue','Overdue (days)'],['remark','Remark / Flags'],['actions','Action']];
+var COLS=[['actions','Action'],['quoteDate','Quote Date'],['company','Company'],['site','Site'],['docNo','PTW Doc No'],['poNo','Customer PO'],['category','Category'],['description','Description'],['amount','Amount (USD)'],['state','Status'],['agingDate','Aging Start'],['ageDays','Age (days)'],['overdue','Overdue (days)'],['remark','Remark / Flags']];
 function sortBy(k){if(k==='actions')return;if(sortKey===k)sortDir=-sortDir;else{sortKey=k;sortDir=(k==='amount'||k==='ageDays'||k==='overdue')?-1:1;}renderTable();}
 function val(r,k){if(k==='overdue')return overdueDays(r);return r[k];}
 function filtered(){
@@ -288,14 +288,6 @@ function stateBadge(r){
   if(r.state==='Paid')return '<span class="badge b-ok">✅ Paid</span>';
   return '<span class="badge b-gray">'+esc(r.state)+'</span>';
 }
-function flagPills(r){
-  var bits=[];
-  bits.push('<span class="mini-flag'+(r.processed?' on':'')+'">Processed</span>');
-  bits.push('<span class="mini-flag'+(r.pr?' on':'')+'">PR</span>');
-  bits.push('<span class="mini-flag'+(r.po?' on':'')+'">PO</span>');
-  bits.push('<span class="mini-flag'+(r.paid?' on':'')+'">Paid</span>');
-  return '<div class="mini-flags">'+bits.join('')+'</div>';
-}
 function actionButtons(r){
   var paidBtn=r.state==='Paid'
     ? '<button type="button" class="paid-btn" onclick="togglePaid('+attrJs(r.id)+')">Unpaid</button>'
@@ -317,7 +309,7 @@ function renderTable(){
   tb.innerHTML=list.map(function(r){
     var o=overdueDays(r);
     var openTag=r.kind==='open_po_labor'?'<div class="openpo-tag">Open-PO labor · 可編輯</div>':'';
-    return '<tr><td>'+esc(r.quoteDate||'')+'</td><td><b>'+esc(r.company)+'</b></td><td>'+esc(r.site)+'</td><td>'+esc(r.docNo)+'</td><td>'+esc(r.poNo)+'</td><td>'+esc(r.category)+openTag+'</td><td>'+esc(r.description)+'</td><td><b>'+usd(r.amount)+'</b></td><td>'+stateBadge(r)+flagPills(r)+'</td><td title="'+esc(r.agingBasis||'')+'">'+esc(r.agingDate||'—')+'</td><td>'+(r.ageDays==null?'—':r.ageDays)+'</td><td class="'+(o>0?'red':'')+'">'+(o==null?'—':o)+'</td><td>'+esc(r.remark||'')+((r.flags&&r.flags.length)?'<div class="flagtxt">⚑ '+esc(r.flags.join('; '))+'</div>':'')+'</td><td>'+actionButtons(r)+'</td></tr>';}).join('');
+    return '<tr><td>'+actionButtons(r)+'</td><td>'+esc(r.quoteDate||'')+'</td><td><b>'+esc(r.company)+'</b></td><td>'+esc(r.site)+'</td><td>'+esc(r.docNo)+'</td><td>'+esc(r.poNo)+'</td><td>'+esc(r.category)+openTag+'</td><td class="desc-cell">'+esc(r.description)+'</td><td><b>'+usd(r.amount)+'</b></td><td>'+stateBadge(r)+'</td><td title="'+esc(r.agingBasis||'')+'">'+esc(r.agingDate||'—')+'</td><td>'+(r.ageDays==null?'—':r.ageDays)+'</td><td class="'+(o>0?'red':'')+'">'+(o==null?'—':o)+'</td><td>'+esc(r.remark||'')+((r.flags&&r.flags.length)?'<div class="flagtxt">⚑ '+esc(r.flags.join('; '))+'</div>':'')+'</td></tr>';}).join('');
   renderRank();
 }
 function renderAnnual(){
