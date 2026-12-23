@@ -13,7 +13,15 @@ function cloneRecords(list){
   return JSON.parse(JSON.stringify(list || []));
 }
 function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
-function usd(n){return '$'+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2});}
+function usd(n){
+  var x=Number(n||0);
+  var sign=x<0?'-':'';
+  return sign+'$'+Math.abs(x).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});
+}
+function usdPlain(n){
+  if(n==null || n==='') return '—';
+  return usd(n);
+}
 function terms(){return Number(document.getElementById('terms').value);}
 function overdueDays(r){return r.ageDays==null?null:r.ageDays-terms();}
 function isOverdue(r){var o=overdueDays(r);return o!=null&&o>0;}
@@ -21,6 +29,75 @@ function bucket(r){var a=r.ageDays;if(a==null)return 'nodate';if(a<=30)return '0
 var BUCKETS=[['0-30','0–30 天'],['31-60','31–60 天'],['61-90','61–90 天'],['91-180','91–180 天'],['180+','180+ 天'],['nodate','無日期']];
 function arItems(){return REC.filter(function(r){return r.state==='AR';});}
 function sum(a,f){return a.reduce(function(s,x){return s+f(x);},0);}
+function chartData(){return D.chart||{};}
+function chartAdj(company){
+  var adj=((chartData().adjustments)||{})[company]||{};
+  return {credit:Number(adj.credit||0), ar_01_01:Number(adj.ar_01_01||0)};
+}
+function rawArAmount(list){return sum(list||arItems(), function(r){return r.amount;});}
+function rawArByCompany(list){
+  var m={};
+  (list||arItems()).forEach(function(r){m[r.company]=(m[r.company]||0)+r.amount;});
+  return m;
+}
+function netArForCompany(company, rawMap){
+  var raw=(rawMap||rawArByCompany())[company]||0;
+  var adj=chartAdj(company);
+  return raw + adj.credit - adj.ar_01_01;
+}
+function companiesForNetAr(rawMap){
+  rawMap=rawMap||rawArByCompany();
+  var names=Object.keys(rawMap);
+  Object.keys((chartData().adjustments)||{}).forEach(function(c){
+    if(names.indexOf(c)<0 && (rawMap[c]||chartAdj(c).credit||chartAdj(c).ar_01_01)) names.push(c);
+  });
+  return names;
+}
+function netArTotal(){
+  var rawMap=rawArByCompany();
+  return companiesForNetAr(rawMap).reduce(function(s,c){return s+netArForCompany(c, rawMap);},0);
+}
+function paidItems(list){return (list||REC).filter(function(r){return r.state==='Paid' || r.paid;});}
+function paidTotal(list){return sum(paidItems(list), function(r){return r.amount;});}
+function baselineNorm(){
+  return cloneRecords(BASELINE).map(function(r){return normalizeRecord(r,false);});
+}
+function chartCategoryKey(r){
+  if(r.kind==='open_po_labor' || r.category==='Labor (open PO)') return 'OpenPO';
+  if(r.category==='Labor services') return 'Labor';
+  if(r.category==='Parts') return 'Parts';
+  if(r.category==='Project') return 'Project';
+  return 'Other';
+}
+function emptyChartAgg(){
+  return {processed:0, poReceived:0, paid:0};
+}
+function aggregateCompanyChart(records, company){
+  var agg={Labor:emptyChartAgg(), Parts:emptyChartAgg(), Project:emptyChartAgg(), Other:emptyChartAgg(), total:emptyChartAgg(), openPo:{'8F':0,'8D':0,'8S':0, subtotal:0}};
+  (records||[]).forEach(function(r){
+    if(r.company!==company) return;
+    var amt=Number(r.amount||0);
+    var key=chartCategoryKey(r);
+    if(key==='OpenPO'){
+      if(r.state==='AR' || (!r.paid && r.kind==='open_po_labor')){
+        var site=String(r.site||'').trim()||'other';
+        agg.openPo[site]=(agg.openPo[site]||0)+amt;
+        agg.openPo.subtotal+=amt;
+      }
+      return;
+    }
+    if(r.processed){ agg[key].processed+=amt; agg.total.processed+=amt; }
+    if(r.po){ agg[key].poReceived+=amt; agg.total.poReceived+=amt; }
+    if(r.paid || r.state==='Paid'){ agg[key].paid+=amt; agg.total.paid+=amt; }
+  });
+  return agg;
+}
+function liveChartValue(baselineChart, liveAgg, baseAgg, bucket, field){
+  var baseVal=baselineChart==null?0:Number(baselineChart||0);
+  var live=(liveAgg[bucket]||emptyChartAgg())[field]||0;
+  var base=(baseAgg[bucket]||emptyChartAgg())[field]||0;
+  return baseVal + (live-base);
+}
 function uniq(a){return Array.from(new Set(a)).sort();}
 function jsStr(s){return JSON.stringify(String(s==null?'':s));}
 function attrJs(s){return esc(jsStr(s));}
@@ -184,41 +261,55 @@ function refreshAfterChange(){
 }
 
 function renderKpis(){
-  var ar=arItems(), tot=sum(ar,function(r){return r.amount;});
+  var ar=arItems(), rawTot=rawArAmount(ar), tot=netArTotal();
   var od=ar.filter(isOverdue), odAmt=sum(od,function(r){return r.amount;});
-  var cos=uniq(ar.map(function(r){return r.company;}));
-  var paid=sum(REC.filter(function(r){return r.state==='Paid';}),function(r){return r.amount;});
+  var rawMap=rawArByCompany(ar);
+  var cos=companiesForNetAr(rawMap).filter(function(c){return netArForCompany(c, rawMap)>0 || (rawMap[c]||0)>0;}).sort(function(a,b){return netArForCompany(b, rawMap)-netArForCompany(a, rawMap);});
+  var paid=paidTotal();
   var back=sum(REC.filter(function(r){return r.state==='PO received - not started';}),function(r){return r.amount;});
   var cards=[
-   ['Total AR Outstanding (USD)',usd(tot),ar.length+' 筆未收款（含 open-PO labor）','AR'],
-   ['Overdue AR (Net '+terms()+')',usd(odAmt),od.length+' 筆已逾期 · '+(tot?Math.round(odAmt/tot*100):0)+'%','OVERDUE'],
-   ['欠款公司數',String(cos.length),cos.join(' / '),'AR'],
-   ['Total Paid Revenue (USD)',usd(paid),'已收款 (Paid) 合計','Paid'],
-   ['已收 PO 未開工 Backlog',usd(back),'PO received, 尚未 Processed','PO received - not started']];
+   ['Total AR Outstanding (USD)',usd(tot),'含 Chart 調整項（明細未收 '+usd(rawTot)+'）','AR','net-ar'],
+   ['Overdue AR (Net '+terms()+')',usd(odAmt),od.length+' 筆已逾期 · '+(rawTot?Math.round(odAmt/rawTot*100):0)+'% · 依明細未收計算','OVERDUE','overdue-ar'],
+   ['欠款公司數',String(cos.length),cos.join(' / '),'AR','company-count'],
+   ['Total Paid Revenue (USD)',usd(paid),'已收款 (Paid) 合計 · 對齊 Excel Chart','Paid','paid-revenue'],
+   ['已收 PO 未開工 Backlog',usd(back),'PO received, 尚未 Processed','PO received - not started','backlog']];
   var colors=['#dc2626','#b45309','#2563eb','#059669','#7c3aed'];
   document.getElementById('kpis').innerHTML=cards.map(function(c,i){
-    return '<div class="card" style="border-left-color:'+colors[i]+'" onclick="kpiClick(\''+c[3]+'\')"><h3>'+esc(c[0])+'</h3><span class="kpi-value">'+esc(c[1])+'</span><small class="kpi-hint">'+esc(c[2])+'</small></div>';}).join('');
+    return '<div class="card" style="border-left-color:'+colors[i]+'" onclick="kpiClick(\''+c[3]+'\')"><h3>'+esc(c[0])+'</h3><span class="kpi-value" data-kpi="'+c[4]+'">'+esc(c[1])+'</span><small class="kpi-hint">'+esc(c[2])+'</small></div>';}).join('');
 }
 function kpiClick(t){
   if(t==='OVERDUE'){document.getElementById('fState').value='AR';document.getElementById('fAging').value='OVERDUE';}
   else {document.getElementById('fState').value=t;document.getElementById('fAging').value='ALL';}
   renderTable();document.getElementById('detailTable').scrollIntoView({behavior:'smooth'});
 }
+function adjustmentNote(company, raw){
+  var adj=chartAdj(company);
+  if(!adj.credit && !adj.ar_01_01) return '<div class="adj-note">明細未收 '+usd(raw)+'</div>';
+  var bits=['明細未收 '+usd(raw)];
+  if(adj.credit) bits.push('+ Credit '+usd(adj.credit));
+  if(adj.ar_01_01) bits.push('− AR 01/01 '+usd(adj.ar_01_01));
+  return '<div class="adj-note">'+bits.join(' ')+'</div>';
+}
 function renderRank(){
-  var ar=arItems(), tot=sum(ar,function(r){return r.amount;}), m={};
-  ar.forEach(function(r){var c=m[r.company]=m[r.company]||{company:r.company,amt:0,od:0,n:0,oldest:null,maxAge:-1};
-    c.amt+=r.amount;c.n++;if(isOverdue(r))c.od+=r.amount;if(r.ageDays!=null&&r.ageDays>c.maxAge){c.maxAge=r.ageDays;c.oldest=r.agingDate;}});
+  var ar=arItems(), rawTot=rawArAmount(ar), tot=netArTotal(), m={}, rawMap=rawArByCompany(ar);
+  ar.forEach(function(r){var c=m[r.company]=m[r.company]||{company:r.company,raw:0,amt:0,od:0,n:0,oldest:null,maxAge:-1};
+    c.raw+=r.amount;c.n++;if(isOverdue(r))c.od+=r.amount;if(r.ageDays!=null&&r.ageDays>c.maxAge){c.maxAge=r.ageDays;c.oldest=r.agingDate;}});
+  companiesForNetAr(rawMap).forEach(function(company){
+    if(!m[company]) m[company]={company:company,raw:0,amt:0,od:0,n:0,oldest:null,maxAge:-1};
+  });
+  Object.keys(m).forEach(function(company){m[company].amt=netArForCompany(company, rawMap); m[company].raw=rawMap[company]||0;});
   var list=Object.values(m).sort(function(a,b){return b.amt-a.amt;});
   var tb=document.querySelector('#rankTable tbody');
   tb.innerHTML=list.map(function(c,i){
-    return '<tr class="'+(curCompany===c.company?'sel':'')+'" onclick="pickCompany('+attrJs(c.company)+')"><td>'+(i+1)+'</td><td><b>'+esc(c.company)+'</b></td><td class="red">'+usd(c.amt)+'</td><td><div class="bar"><i style="width:'+(tot?c.amt/tot*100:0)+'%"></i></div><small>'+(tot?(c.amt/tot*100).toFixed(1):0)+'%</small></td><td class="'+(c.od>0?'red':'')+'">'+usd(c.od)+'</td><td>'+c.n+'</td><td>'+esc(c.oldest||'—')+'</td><td>'+(c.maxAge>=0?c.maxAge:'—')+'</td></tr>';}).join('')+
-    '<tr style="font-weight:700;background:#f1f5f9"><td></td><td>TOTAL</td><td class="red">'+usd(tot)+'</td><td></td><td class="red">'+usd(sum(list,function(c){return c.od;}))+'</td><td>'+ar.length+'</td><td></td><td></td></tr>';
+    var share=tot?c.amt/tot*100:0;
+    return '<tr class="'+(curCompany===c.company?'sel':'')+'" data-company="'+esc(c.company)+'" data-net-ar="'+c.amt+'" onclick="pickCompany('+attrJs(c.company)+')"><td>'+(i+1)+'</td><td><b>'+esc(c.company)+'</b>'+adjustmentNote(c.company, c.raw)+'</td><td class="red">'+usd(c.amt)+'</td><td><div class="bar"><i style="width:'+Math.max(0,share)+'%"></i></div><small>'+(tot?share.toFixed(1):0)+'%</small></td><td class="'+(c.od>0?'red':'')+'">'+usd(c.od)+'</td><td>'+c.n+'</td><td>'+esc(c.oldest||'—')+'</td><td>'+(c.maxAge>=0?c.maxAge:'—')+'</td></tr>';}).join('')+
+    '<tr style="font-weight:700;background:#f1f5f9"><td></td><td>TOTAL<div class="adj-note">明細未收 '+usd(rawTot)+' + Chart 調整後淨額</div></td><td class="red" data-rank-total="'+tot+'">'+usd(tot)+'</td><td></td><td class="red">'+usd(sum(list,function(c){return c.od;}))+'</td><td>'+ar.length+'</td><td></td><td></td></tr>';
   var mx=0,bk={};BUCKETS.forEach(function(b){bk[b[0]]=0;});
   ar.forEach(function(r){bk[bucket(r)]+=r.amount;});BUCKETS.forEach(function(b){mx=Math.max(mx,bk[b[0]]);});
   document.getElementById('agingChart').innerHTML=BUCKETS.map(function(b){
     var col=b[0]==='0-30'?'#10b981':b[0]==='31-60'?'#f59e0b':b[0]==='nodate'?'#94a3b8':'#dc2626';
     return '<div class="agrow" onclick="pickAging(\''+b[0]+'\')"><span>'+b[1]+'</span><div class="bar"><i style="width:'+(mx?bk[b[0]]/mx*100:0)+'%;background:'+col+'"></i></div><b>'+usd(bk[b[0]])+'</b></div>';}).join('')+
-    '<p class="hint">帳齡自 TI date → Delivered date → Work start/PO date → Quote date（取第一個有效日期）起算，至 '+D.meta.referenceDate+'。</p>';
+    '<p class="hint">帳齡圖以明細未收金額計。帳齡自 TI date → Delivered date → Work start/PO date → Quote date（取第一個有效日期）起算，至 '+D.meta.referenceDate+'。</p>';
 }
 function pickCompany(c){curCompany=(curCompany===c?'ALL':c);document.getElementById('fCompany').value=curCompany;document.getElementById('fState').value='AR';renderRank();renderTable();}
 function pickAging(b){document.getElementById('fState').value='AR';document.getElementById('fAging').value=b;renderTable();}
@@ -318,6 +409,97 @@ function renderAnnual(){
   var ks=Object.keys(m).sort(function(a,b){return m[b].t-m[a].t;});
   document.getElementById('annual').innerHTML=ks.length?ks.map(function(k){return '<tr><td><b>'+esc(k)+'</b></td><td class="green">'+usd(m[k].p)+'</td><td class="amber">'+usd(m[k].a)+'</td><td><b>'+usd(m[k].t)+'</b></td></tr>';}).join(''):'<tr><td colspan="4">無紀錄</td></tr>';
 }
+function chartCell(v){return v==null?'—':usd(v);}
+function renderCompanyChartTable(title, company, baseline, liveAgg, baseAgg){
+  var rows=(baseline.rows||[]).map(function(row){
+    if(row.key==='Credit'){
+      return '<tr><td>'+esc(row.label)+'</td><td>'+chartCell(row.processed)+'</td><td>'+chartCell(row.poReceived)+'</td><td>'+usd(row.paid)+'</td></tr>';
+    }
+    return '<tr><td>'+esc(row.label)+'</td><td>'+usd(liveChartValue(row.processed, liveAgg, baseAgg, row.key, 'processed'))+'</td><td>'+usd(liveChartValue(row.poReceived, liveAgg, baseAgg, row.key, 'poReceived'))+'</td><td>'+usd(liveChartValue(row.paid, liveAgg, baseAgg, row.key, 'paid'))+'</td></tr>';
+  }).join('');
+  var tot=baseline.total||{};
+  rows+='<tr class="chart-total"><td>Total</td><td data-chart="'+company+'-processed">'+usd(liveChartValue(tot.processed, liveAgg, baseAgg, 'total', 'processed'))+'</td><td data-chart="'+company+'-po">'+usd(liveChartValue(tot.poReceived, liveAgg, baseAgg, 'total', 'poReceived'))+'</td><td data-chart="'+company+'-paid">'+usd(liveChartValue(tot.paid, liveAgg, baseAgg, 'total', 'paid'))+'</td></tr>';
+  return '<div class="chart-block"><h3 class="sub">'+esc(title)+'</h3><div class="tscroll chart-scroll"><table class="chart-table"><thead><tr><th></th><th>Job processed</th><th>PO received</th><th>Paid</th></tr></thead><tbody>'+rows+'</tbody></table></div></div>';
+}
+function liveOpenPo(){
+  var m={'8F':0,'8D':0,'8S':0, subtotal:0};
+  arItems().forEach(function(r){
+    if(r.kind!=='open_po_labor' && r.category!=='Labor (open PO)') return;
+    var site=String(r.site||'').trim();
+    var amt=Number(r.amount||0);
+    if(m[site]==null) m[site]=0;
+    m[site]+=amt; m.subtotal+=amt;
+  });
+  return m;
+}
+function renderChartSummary(){
+  var box=document.getElementById('chartSummary');
+  if(!box) return;
+  var chart=chartData();
+  var base=baselineNorm();
+  var liveT=aggregateCompanyChart(REC, 'TSMC');
+  var baseT=aggregateCompanyChart(base, 'TSMC');
+  var liveU=aggregateCompanyChart(REC, 'UMC');
+  var baseU=aggregateCompanyChart(base, 'UMC');
+  var rawMap=rawArByCompany();
+  var tsmcRaw=rawMap.TSMC||0, umcRaw=rawMap.UMC||0;
+  var otherRaw=Object.keys(rawMap).reduce(function(s,c){return s+((c==='TSMC'||c==='UMC')?0:rawMap[c]);},0);
+  var tsmcAdj=chartAdj('TSMC'), umcAdj=chartAdj('UMC');
+  var row15={TSMC:-(tsmcRaw+tsmcAdj.credit), UMC:-(umcRaw+umcAdj.credit), other:-otherRaw};
+  var row16={TSMC:tsmcAdj.ar_01_01, UMC:umcAdj.ar_01_01, other:0};
+  var row17={TSMC:row15.TSMC+row16.TSMC, UMC:row15.UMC+row16.UMC, other:row15.other+row16.other};
+  var netTotal=-(row17.TSMC+row17.UMC+row17.other);
+  var openPo=liveOpenPo();
+  var paidNow=paidTotal();
+  var paidT=sum(paidItems().filter(function(r){return r.company==='TSMC';}), function(r){return r.amount;});
+  var paidU=sum(paidItems().filter(function(r){return r.company==='UMC';}), function(r){return r.amount;});
+  var paidO=paidNow-paidT-paidU;
+  var html='<div class="chart-grid">'+
+    renderCompanyChartTable('TSMC Summary（Chart rows 3–11）','TSMC', chart.tsmc||{rows:[], total:{}}, liveT, baseT)+
+    renderCompanyChartTable('UMC Summary（Chart rows 3–11）','UMC', chart.umc||{rows:[], total:{}}, liveU, baseU)+
+    '</div>';
+  html+='<div class="chart-block"><h3 class="sub">UMC Open PO Labor（DO sent, customer not yet accepted）</h3><div class="tscroll chart-scroll"><table class="chart-table"><thead><tr><th>Site</th><th>Amount (USD)</th></tr></thead><tbody>'+
+    ['8F','8D','8S'].map(function(site){return '<tr><td>'+site+'</td><td data-chart="openpo-'+site+'">'+usd(openPo[site]||0)+'</td></tr>';}).join('')+
+    '<tr class="chart-total"><td>Subtotal</td><td data-chart="openpo-subtotal">'+usd(openPo.subtotal||0)+'</td></tr></tbody></table></div></div>';
+  html+='<div class="chart-block"><h3 class="sub">Outstanding Payment Reconciliation（Chart rows 14–17）</h3><div class="tscroll chart-scroll"><table class="chart-table" id="chartReconTable"><thead><tr><th></th><th>TSMC</th><th>UMC</th><th>other</th><th>Total</th></tr></thead><tbody>'+
+    '<tr><td>Paid − Job processed（TSMC 不含 Credit；UMC 含 Open PO Labor）</td><td data-chart="row15-TSMC">'+usd(row15.TSMC)+'</td><td data-chart="row15-UMC">'+usd(row15.UMC)+'</td><td data-chart="row15-other">'+usd(row15.other)+'</td><td>'+usd(row15.TSMC+row15.UMC+row15.other)+'</td></tr>'+
+    '<tr><td>AR 01/01</td><td data-chart="row16-TSMC">'+usd(row16.TSMC)+'</td><td data-chart="row16-UMC">'+usd(row16.UMC)+'</td><td data-chart="row16-other">'+usd(row16.other)+'</td><td>'+usd(row16.TSMC+row16.UMC+row16.other)+'</td></tr>'+
+    '<tr class="chart-total"><td>Net AR（負數 = 客戶欠款）</td><td data-chart="row17-TSMC">'+usd(row17.TSMC)+'</td><td data-chart="row17-UMC">'+usd(row17.UMC)+'</td><td data-chart="row17-other">'+usd(row17.other)+'</td><td data-chart="net-ar-total">'+usd(-netTotal)+'</td></tr>'+
+    '</tbody></table></div>'+
+    '<p class="hint">Headline Net AR = −（Net AR 列合計）= <b>'+usd(netTotal)+'</b>。TSMC Net = 明細未收 '+usd(tsmcRaw)+' + Credit '+usd(tsmcAdj.credit)+' − AR 01/01 '+usd(tsmcAdj.ar_01_01)+'；UMC Net = 明細未收 '+usd(umcRaw)+' − AR 01/01 '+usd(umcAdj.ar_01_01)+'；other = Micron + PSMC。</p></div>';
+  html+='<div class="chart-block"><h3 class="sub">Paid Revenue 對照（Excel Chart）</h3><div class="tscroll chart-scroll"><table class="chart-table"><thead><tr><th>TSMC</th><th>UMC</th><th>other</th><th>Total Paid</th></tr></thead><tbody><tr>'+
+    '<td data-chart="paid-TSMC">'+usd(paidT)+'</td><td data-chart="paid-UMC">'+usd(paidU)+'</td><td data-chart="paid-other">'+usd(paidO)+'</td><td data-chart="paid-total">'+usd(paidNow)+'</td>'+
+    '</tr></tbody></table></div></div>';
+  var monthly=chart.monthly||{months:[], TSMC:[], UMC:[], other:[], total:[]};
+  var liveDelta=rawArAmount()-rawArAmount(baselineNorm().filter(function(r){return r.state==='AR';}));
+  html+='<div class="chart-block"><h3 class="sub">Monthly Outstanding Payment History（Chart rows 22–26，25/11–26/12）</h3>';
+  html+='<div id="monthlyChart" class="monthly-chart">'+monthly.months.map(function(label,i){
+    var total=monthly.total[i];
+    var latest=i===monthly.months.length-1;
+    var shown=latest && liveDelta ? (total==null?null:total-liveDelta) : total;
+    var mag=Math.abs(shown||0);
+    var mx=Math.max.apply(null, monthly.total.map(function(v){return Math.abs(v||0);}).concat([1]));
+    return '<div class="month-col" title="'+esc(label)+' '+usdPlain(shown)+'"><div class="month-bar-wrap"><i style="height:'+(mag/mx*100)+'%"></i></div><span>'+esc(label)+'</span></div>';
+  }).join('')+'</div>';
+  html+='<div class="tscroll chart-scroll"><table class="chart-table monthly-table"><thead><tr><th>Month</th>'+monthly.months.map(function(m){return '<th>'+esc(m)+'</th>';}).join('')+'</tr></thead><tbody>';
+  [['TSMC', monthly.TSMC],['UMC', monthly.UMC],['other', monthly.other],['total', monthly.total]].forEach(function(pair){
+    html+='<tr'+(pair[0]==='total'?' class="chart-total"':'')+'><td>'+pair[0]+'</td>'+pair[1].map(function(v,i){
+      var latest=i===pair[1].length-1;
+      var shown=v;
+      if(latest && liveDelta && v!=null) shown=v-liveDelta;
+      return '<td data-month="'+pair[0]+'-'+monthly.months[i]+'">'+chartCell(shown)+'</td>';
+    }).join('')+'</tr>';
+  });
+  html+='</tbody></table></div>';
+  html+='<p class="hint">上表為 Excel Chart 歷史未收餘額（負數表示 outstanding）。基準畫面與 Chart 完全一致；若本機新增／收款造成明細未收變動，最新月份 26/12 會加上同一筆 live 差額，其餘歷史月份維持 Chart 原值。</p></div>';
+  box.innerHTML=html;
+  var hint=document.getElementById('chartHint');
+  if(hint){
+    hint.textContent=localEditsActive
+      ? '目前顯示 Excel Chart 基準值加上本機明細差額。Reset to Excel Baseline 可回到 Chart 原始數字。'
+      : '以下數字取自 Excel Chart 工作表基準值。Add / Edit / Delete / Mark Paid 會即時把明細差額套用到 Total、Paid 與 Net AR。';
+  }
+}
 function renderChanges(){
   var c=D.comparison,b=c.bridge;
   function card(t,v,s){return '<div class="chg">'+esc(t)+'<b>'+v+'</b><small>'+esc(s)+'</small></div>';}
@@ -330,8 +512,12 @@ function renderChanges(){
    card('金額更新','−'+usd(-b.amount_delta),c.amount_changes.length+' 筆金額與舊網頁不同')+'</div>';
   h+='<p><b>橋接：</b> '+usd(b.web)+' − '+usd(b.minus_paid)+' (已收款) '+(b.amount_delta<0?'−':'+')+' '+usd(Math.abs(b.amount_delta))+' (金額更新) + '+usd(b.plus_new)+' (新增) + '+usd(b.plus_web_open)+' (Open→AR) = <b>'+usd(b.result)+'</b>（Excel invoice 級 AR）</p>';
   h+='<table><thead><tr><th>項目</th><th>舊網頁</th><th>最新 Excel</th></tr></thead><tbody>'+c.amount_changes.map(function(a){return '<tr><td>'+esc(a.id+' · '+a.desc)+'</td><td>'+usd(a.web)+'</td><td>'+usd(a.excel)+'</td></tr>';}).join('')+'</tbody></table>';
-  h+='<p class="hint">結構差異：舊網頁僅有 TSMC / UMC 共 '+c.web_records+' 筆（資料存於 Google Apps Script），無 Micron / PSMC、無 Paid 紀錄、無 open-PO labor；最新 Excel 包含 TSMC、UMC、other 三張工作表共 '+c.excel_records+' 筆，並含 Processed / PR / PO / Paid 勾選狀態。'+
-    ' Excel 本身的 Chart 頁報告淨額 AR（扣除年初餘額/credit 後）：TSMC $143,539.75、UMC $155,100、other $15,800，合計 $314,439.75。</p>';
+  var rawTot=rawArAmount();
+  var netTot=netArTotal();
+  var tsmcAdj=chartAdj('TSMC'), umcAdj=chartAdj('UMC');
+  h+='<p class="hint">結構差異：舊網頁僅有 TSMC / UMC 共 '+c.web_records+' 筆（資料存於 Google Apps Script），無 Micron / PSMC、無 Paid 紀錄、無 open-PO labor；最新 Excel 包含 TSMC、UMC、other 三張工作表共 '+c.excel_records+' 筆，並含 Processed / PR / PO / Paid 勾選狀態。</p>';
+  h+='<p><b>Chart 淨額橋接：</b> 明細未收 '+usd(rawTot)+' + TSMC Credit '+usd(tsmcAdj.credit)+' − TSMC AR 01/01 '+usd(tsmcAdj.ar_01_01)+' − UMC AR 01/01 '+usd(umcAdj.ar_01_01)+' = <b>'+usd(netTot)+'</b>（Excel Chart Net AR）。'+
+    ' 公司淨額：UMC '+usd(netArForCompany('UMC'))+'、TSMC '+usd(netArForCompany('TSMC'))+'、Micron '+usd(netArForCompany('Micron'))+'、PSMC '+usd(netArForCompany('PSMC'))+'。</p>';
   document.getElementById('changeBox').innerHTML=h;
 }
 function exportToExcel(){
@@ -370,7 +556,7 @@ function exportToExcel(){
   XLSX.utils.book_append_sheet(wb, XLSX.utils.json_to_sheet(arRows), 'AR Outstanding');
   XLSX.writeFile(wb,'PTW_AR_Live_'+D.meta.referenceDate+'.xlsx');
 }
-function renderAll(){renderKpis();renderRank();renderTable();renderChanges();updateLocalEditUi();}
+function renderAll(){renderKpis();renderRank();renderTable();renderChartSummary();renderChanges();updateLocalEditUi();}
 
 function onCompanySelect(){
   var custom=document.getElementById('companySelect').value==='__custom__';
@@ -557,7 +743,7 @@ document.addEventListener('keydown', function(e){
 });
 
 document.getElementById('metaRef').textContent='截至 '+D.meta.referenceDate;
-document.getElementById('noteBar').innerHTML='📌 <b>AR 定義：</b>Excel 中 Processed=TRUE 且 Paid≠TRUE（與 Excel Chart 頁 Processed − Paid 相同），另加 U OPEN PO 的 open-PO labor（已送 DO、客戶尚未驗收）。幣別：USD。<b>帳齡/Overdue 參考日 '+D.meta.referenceDate+'</b>；Excel 無 due date，Overdue 依上方 Payment Terms 假設計算。';
+document.getElementById('noteBar').innerHTML='📌 <b>AR 定義：</b>Headline Total AR Outstanding 對齊 Excel Chart 淨額（Net AR）：明細未收（Processed=TRUE 且 Paid≠TRUE，另加 U OPEN PO 的 open-PO labor）+ TSMC Credit − AR 01/01。基準淨額 <b>$314,439.75</b>。幣別：USD。<b>帳齡/Overdue 參考日 '+D.meta.referenceDate+'</b>；Excel 無 due date，Overdue 依上方 Payment Terms 假設計算。';
 loadRecords();
 fillFilters(false);
 renderAll();

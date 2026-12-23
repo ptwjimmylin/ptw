@@ -41,12 +41,18 @@
 
 <section class="table-container">
   <h2>🔴 哪些公司欠我們錢？ Who owes PTW (AR Outstanding by Company)</h2>
-  <p class="hint">點選公司列即可篩選下方明細。Overdue 以所選 Payment Terms 計算（Excel 內沒有 due date，預設 Net 30 為假設）。</p>
+  <p class="hint">Headline AR 對齊 Excel Chart Net AR（明細未收 + Credit − AR 01/01）。點選公司列即可篩選下方明細。Overdue 以所選 Payment Terms 計算（Excel 內沒有 due date，預設 Net 30 為假設）。</p>
   <div class="two-col">
-    <div class="tscroll"><table id="rankTable"><thead><tr>
-      <th>#</th><th>Company</th><th>AR Outstanding (USD)</th><th>佔比</th><th>Overdue (USD)</th><th>未收筆數</th><th>最舊帳齡起算日</th><th>最大帳齡(天)</th></tr></thead><tbody></tbody></table></div>
+    <div class="tscroll rank-scroll"><table id="rankTable"><thead><tr>
+      <th>#</th><th>Company</th><th>Net AR Outstanding (USD)</th><th>佔比</th><th>Overdue (USD)</th><th>未收筆數</th><th>最舊帳齡起算日</th><th>最大帳齡(天)</th></tr></thead><tbody></tbody></table></div>
     <div><h3 class="sub">Aging 分布（USD）</h3><div id="agingChart"></div></div>
   </div>
+</section>
+
+<section class="table-container" id="chartSection">
+  <h2>Excel Chart 總表對照 (Excel Chart Summary)</h2>
+  <p class="hint" id="chartHint">以下數字取自 Excel Chart 工作表基準值。Add / Edit / Delete / Mark Paid 會即時把明細差額套用到 Total、Paid 與 Net AR。</p>
+  <div id="chartSummary"></div>
 </section>
 
 <section class="table-container">
@@ -83,7 +89,7 @@
   <div class="head-row"><h2>Annual Revenue by Customer（年度客戶收入統計 - Paid, USD）</h2>
     <label>Year: <select id="yearFilter" onchange="renderAnnual()" style="width:auto;display:inline-block"></select></label></div>
   <div class="tscroll" style="max-height:240px"><table><thead><tr><th>Customer</th><th>Paid Revenue (USD)</th><th>AR Outstanding (USD)</th><th>Total Records (USD)</th></tr></thead><tbody id="annual"></tbody></table></div>
-  <p class="hint">年份以報價日 (Quote Date) 為準；AR 以所選年份內報價的未收項目計。</p>
+  <p class="hint">年份以報價日 (Quote Date) 為準。此表 Paid / AR 以該年度明細加總；公司 Headline Net AR 另含 Chart 的 Credit 與 AR 01/01 調整。</p>
 </section>
 
 <section class="table-container" id="changes">
