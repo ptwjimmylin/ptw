@@ -1,593 +1,136 @@
-// ⚠️ 請將下方引號內替換為你現在運作正常的 Apps Script /exec 網址
-const GAS_API_URL = "https://script.google.com/macros/s/AKfycbwGt8haW2-v1Au7sjkROJaS7pgOzShcCVx2nN3oQFsWxIZ7WkKnx5lTEBw4D085N5UcjA/exec";
 
-let recordData = [];
-let activeCardFilter = null;
+var D = window.AR_DATA;
+var REC = D.records;
+var curCompany = 'ALL';
+var sortKey = 'ageDays', sortDir = -1;
+var kpiFilter = null;
+function esc(s){return String(s==null?'':s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function usd(n){return '$'+Number(n||0).toLocaleString('en-US',{minimumFractionDigits:0,maximumFractionDigits:2});}
+function terms(){return Number(document.getElementById('terms').value);}
+function overdueDays(r){return r.ageDays==null?null:r.ageDays-terms();}
+function isOverdue(r){var o=overdueDays(r);return o!=null&&o>0;}
+function bucket(r){var a=r.ageDays;if(a==null)return 'nodate';if(a<=30)return '0-30';if(a<=60)return '31-60';if(a<=90)return '61-90';if(a<=180)return '91-180';return '180+';}
+var BUCKETS=[['0-30','0–30 天'],['31-60','31–60 天'],['61-90','61–90 天'],['91-180','91–180 天'],['180+','180+ 天'],['nodate','無日期']];
+function arItems(){return REC.filter(function(r){return r.state==='AR';});}
+function sum(a,f){return a.reduce(function(s,x){return s+f(x);},0);}
+function uniq(a){return Array.from(new Set(a)).sort();}
 
-document.addEventListener("DOMContentLoaded", () => {
-  const dateInput = document.getElementById("date");
-  if (dateInput && !dateInput.value) {
-    dateInput.valueAsDate = new Date();
-  }
-  fetchRecords();
-});
-
-// 彈出視窗控制：開啟新增視窗
-function openAddModal() {
-  resetForm();
-  document.getElementById("modalTitle").innerText = "➕ Add New Record (新增紀錄)";
-  document.getElementById("submitBtn").innerText = "Save Record (儲存)";
-  document.getElementById("recordModal").classList.add("show");
+function renderKpis(){
+  var ar=arItems(), tot=sum(ar,function(r){return r.amount;});
+  var od=ar.filter(isOverdue), odAmt=sum(od,function(r){return r.amount;});
+  var cos=uniq(ar.map(function(r){return r.company;}));
+  var paid=sum(REC.filter(function(r){return r.state==='Paid';}),function(r){return r.amount;});
+  var back=sum(REC.filter(function(r){return r.state==='PO received - not started';}),function(r){return r.amount;});
+  var cards=[
+   ['Total AR Outstanding (USD)',usd(tot),ar.length+' 筆未收款（含 open-PO labor）','AR'],
+   ['Overdue AR (Net '+terms()+')',usd(odAmt),od.length+' 筆已逾期 · '+(tot?Math.round(odAmt/tot*100):0)+'%','OVERDUE'],
+   ['欠款公司數',String(cos.length),cos.join(' / '),'AR'],
+   ['Total Paid Revenue (USD)',usd(paid),'Excel 內已收款 (Paid=TRUE) 合計','Paid'],
+   ['已收 PO 未開工 Backlog',usd(back),'PO received, 尚未 Processed','PO received - not started']];
+  var colors=['#dc2626','#b45309','#2563eb','#059669','#7c3aed'];
+  document.getElementById('kpis').innerHTML=cards.map(function(c,i){
+    return '<div class="card" style="border-left-color:'+colors[i]+'" onclick="kpiClick(\''+c[3]+'\')"><h3>'+esc(c[0])+'</h3><span class="kpi-value">'+esc(c[1])+'</span><small class="kpi-hint">'+esc(c[2])+'</small></div>';}).join('');
 }
-
-// 彈出視窗控制：關閉視窗
-function closeModal() {
-  document.getElementById("recordModal").classList.remove("show");
-  resetForm();
+function kpiClick(t){
+  if(t==='OVERDUE'){document.getElementById('fState').value='AR';document.getElementById('fAging').value='OVERDUE';}
+  else {document.getElementById('fState').value=t;document.getElementById('fAging').value='ALL';}
+  renderTable();document.getElementById('detailTable').scrollIntoView({behavior:'smooth'});
 }
-
-// 點擊黑色半透明背景時自動關閉視窗
-function closeModalOnBackdrop(event) {
-  if (event.target.id === "recordModal") {
-    closeModal();
-  }
+function renderRank(){
+  var ar=arItems(), tot=sum(ar,function(r){return r.amount;}), m={};
+  ar.forEach(function(r){var c=m[r.company]=m[r.company]||{company:r.company,amt:0,od:0,n:0,oldest:null,maxAge:-1};
+    c.amt+=r.amount;c.n++;if(isOverdue(r))c.od+=r.amount;if(r.ageDays!=null&&r.ageDays>c.maxAge){c.maxAge=r.ageDays;c.oldest=r.agingDate;}});
+  var list=Object.values(m).sort(function(a,b){return b.amt-a.amt;});
+  var tb=document.querySelector('#rankTable tbody');
+  tb.innerHTML=list.map(function(c,i){
+    return '<tr class="'+(curCompany===c.company?'sel':'')+'" onclick="pickCompany(\''+esc(c.company)+'\')"><td>'+(i+1)+'</td><td><b>'+esc(c.company)+'</b></td><td class="red">'+usd(c.amt)+'</td><td><div class="bar"><i style="width:'+(tot?c.amt/tot*100:0)+'%"></i></div><small>'+(tot?(c.amt/tot*100).toFixed(1):0)+'%</small></td><td class="'+(c.od>0?'red':'')+'">'+usd(c.od)+'</td><td>'+c.n+'</td><td>'+esc(c.oldest||'—')+'</td><td>'+(c.maxAge>=0?c.maxAge:'—')+'</td></tr>';}).join('')+
+    '<tr style="font-weight:700;background:#f1f5f9"><td></td><td>TOTAL</td><td class="red">'+usd(tot)+'</td><td></td><td class="red">'+usd(sum(list,function(c){return c.od;}))+'</td><td>'+ar.length+'</td><td></td><td></td></tr>';
+  var mx=0,bk={};BUCKETS.forEach(function(b){bk[b[0]]=0;});
+  ar.forEach(function(r){bk[bucket(r)]+=r.amount;});BUCKETS.forEach(function(b){mx=Math.max(mx,bk[b[0]]);});
+  document.getElementById('agingChart').innerHTML=BUCKETS.map(function(b){
+    var col=b[0]==='0-30'?'#10b981':b[0]==='31-60'?'#f59e0b':b[0]==='nodate'?'#94a3b8':'#dc2626';
+    return '<div class="agrow" onclick="pickAging(\''+b[0]+'\')"><span>'+b[1]+'</span><div class="bar"><i style="width:'+(mx?bk[b[0]]/mx*100:0)+'%;background:'+col+'"></i></div><b>'+usd(bk[b[0]])+'</b></div>';}).join('')+
+    '<p class="hint">帳齡自 TI date → Delivered date → Work start/PO date → Quote date（取第一個有效日期）起算，至 '+D.meta.referenceDate+'。</p>';
 }
-
-// 格式化美金顯示
-function formatUSD(amount) {
-  return "$" + Number(amount || 0).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+function pickCompany(c){curCompany=(curCompany===c?'ALL':c);document.getElementById('fCompany').value=curCompany;document.getElementById('fState').value='AR';renderRank();renderTable();}
+function pickAging(b){document.getElementById('fState').value='AR';document.getElementById('fAging').value=b;renderTable();}
+function fillFilters(){
+  function fill(id,vals){var s=document.getElementById(id);vals.forEach(function(v){var o=document.createElement('option');o.value=v;o.textContent=v;s.appendChild(o);});}
+  var counts={};REC.forEach(function(r){counts[r.company]=(counts[r.company]||0)+(r.state==='AR'?1000000:1);});
+  fill('fCompany',uniq(REC.map(function(r){return r.company;})).sort(function(a,b){return counts[b]-counts[a];}));
+  fill('fSite',uniq(REC.map(function(r){return r.site;}).filter(Boolean)));
+  fill('fCat',uniq(REC.map(function(r){return r.category;}).filter(Boolean)));
+  var ys=uniq(REC.map(function(r){var d=r.quoteDate||r.poStartDate;return d?d.slice(0,4):null;}).filter(Boolean));
+  var y=document.getElementById('yearFilter');ys.forEach(function(v){var o=document.createElement('option');o.value=v;o.textContent=v;y.appendChild(o);});
+  y.value=ys.indexOf('2026')>=0?'2026':ys[ys.length-1];
 }
-
-// 計算 4 期付款累積總額
-function getSumInstallmentsFromForm() {
-  const i1 = Number(document.getElementById("inst1")?.value || 0);
-  const i2 = Number(document.getElementById("inst2")?.value || 0);
-  const i3 = Number(document.getElementById("inst3")?.value || 0);
-  const i4 = Number(document.getElementById("inst4")?.value || 0);
-  return i1 + i2 + i3 + i4;
+function resetFilters(){curCompany='ALL';['fCompany','fSite','fCat','fAging'].forEach(function(i){document.getElementById(i).value='ALL';});document.getElementById('fState').value='AR';document.getElementById('fKeyword').value='';renderRank();renderTable();}
+var COLS=[['quoteDate','Quote Date'],['company','Company'],['site','Site'],['docNo','PTW Doc No'],['poNo','Customer PO'],['category','Category'],['description','Description'],['amount','Amount (USD)'],['state','Status'],['agingDate','Aging Start'],['ageDays','Age (days)'],['overdue','Overdue (days)'],['remark','Remark / Flags']];
+function sortBy(k){if(sortKey===k)sortDir=-sortDir;else{sortKey=k;sortDir=(k==='amount'||k==='ageDays'||k==='overdue')?-1:1;}renderTable();}
+function val(r,k){if(k==='overdue')return overdueDays(r);return r[k];}
+function filtered(){
+  var st=document.getElementById('fState').value,co=document.getElementById('fCompany').value,si=document.getElementById('fSite').value,ca=document.getElementById('fCat').value,ag=document.getElementById('fAging').value,kw=document.getElementById('fKeyword').value.trim().toLowerCase();
+  curCompany=co;
+  return REC.filter(function(r){
+    if(st!=='ALL'&&r.state!==st)return false;
+    if(co!=='ALL'&&r.company!==co)return false;
+    if(si!=='ALL'&&r.site!==si)return false;
+    if(ca!=='ALL'&&r.category!==ca)return false;
+    if(ag==='OVERDUE'&&!(r.state==='AR'&&isOverdue(r)))return false;
+    if(ag!=='ALL'&&ag!=='OVERDUE'&&(r.state!=='AR'||bucket(r)!==ag))return false;
+    if(kw&&[r.company,r.site,r.docNo,r.poNo,r.category,r.description,r.remark,r.owner,(r.flags||[]).join(' ')].join(' ').toLowerCase().indexOf(kw)<0)return false;
+    return true;});
 }
-
-// 自動連動：根據各期累加金額與 Total Amount 自動切換 Paid Status
-function autoUpdatePaidStatus() {
-  const qty = Number(document.getElementById("qty")?.value || 1);
-  const unitPrice = Number(document.getElementById("unitPrice")?.value || 0);
-  const totalAmount = qty * unitPrice;
-  
-  const paidStatusSelect = document.getElementById("paidStatus");
-  if (!paidStatusSelect) return;
-
-  const sumPaid = getSumInstallmentsFromForm();
-
-  if (totalAmount > 0 && sumPaid >= totalAmount) {
-    paidStatusSelect.value = "Paid";
-  } else if (sumPaid > 0 && sumPaid < totalAmount) {
-    paidStatusSelect.value = "Partial";
-  } else if (sumPaid === 0 && paidStatusSelect.value === "Partial") {
-    paidStatusSelect.value = "Pending";
-  }
+function stateBadge(r){
+  if(r.state==='AR'){var o=overdueDays(r);
+    if(o==null)return '<span class="badge b-gray">AR · 無日期</span>';
+    if(o>0)return '<span class="badge b-over">🔴 Overdue '+o+'d</span>';
+    if(o>-15)return '<span class="badge b-soon">🟡 即將到期</span>';
+    return '<span class="badge b-ok">🟢 未到期</span>';}
+  if(r.state==='Paid')return '<span class="badge b-ok">✅ Paid</span>';
+  return '<span class="badge b-gray">'+esc(r.state)+'</span>';
 }
-
-// 撈取 Google Sheets 所有紀錄
-async function fetchRecords() {
-  try {
-    const response = await fetch(GAS_API_URL);
-    if (!response.ok) throw new Error("Network response was not ok");
-    recordData = await response.json();
-    
-    setupFiltersAndDropdowns();
-    renderTable();
-    updateDashboard();
-    renderAnnualSummary();
-  } catch (error) {
-    console.error("Error fetching data:", error);
-    const tbody = document.getElementById("records");
-    if (tbody) {
-      tbody.innerHTML = '<tr><td colspan="20" style="text-align:center; color:red;">連線失敗，請檢查 API 網址與 Apps Script 權限！</td></tr>';
-    }
-  }
+function renderTable(){
+  var list=filtered().slice();
+  list.sort(function(a,b){var x=val(a,sortKey),y=val(b,sortKey);if(x==null)x=sortDir>0?'\uffff':-1e9;if(y==null)y=sortDir>0?'\uffff':-1e9;return (x>y?1:x<y?-1:0)*sortDir;});
+  document.querySelector('#detailTable thead tr').innerHTML=COLS.map(function(c){return '<th class="sortable" onclick="sortBy(\''+c[0]+'\')">'+c[1]+(sortKey===c[0]?(sortDir>0?' ▲':' ▼'):'')+'</th>';}).join('');
+  var total=sum(list,function(r){return r.amount;});
+  document.getElementById('recordCountBadge').textContent='顯示 '+list.length+' / '+REC.length+' 筆 · 合計 '+usd(total);
+  var tb=document.querySelector('#detailTable tbody');
+  if(!list.length){tb.innerHTML='<tr><td colspan="13" style="text-align:center;padding:20px;color:#64748b">找不到符合條件的紀錄</td></tr>';renderRank();return;}
+  tb.innerHTML=list.map(function(r){
+    var o=overdueDays(r);
+    return '<tr><td>'+esc(r.quoteDate||'')+'</td><td><b>'+esc(r.company)+'</b></td><td>'+esc(r.site)+'</td><td>'+esc(r.docNo)+'</td><td>'+esc(r.poNo)+'</td><td>'+esc(r.category)+'</td><td>'+esc(r.description)+'</td><td><b>'+usd(r.amount)+'</b></td><td>'+stateBadge(r)+'</td><td title="'+esc(r.agingBasis||'')+'">'+esc(r.agingDate||'—')+'</td><td>'+(r.ageDays==null?'—':r.ageDays)+'</td><td class="'+(o>0?'red':'')+'">'+(o==null?'—':o)+'</td><td>'+esc(r.remark||'')+((r.flags&&r.flags.length)?'<div class="flagtxt">⚑ '+esc(r.flags.join('; '))+'</div>':'')+'</td></tr>';}).join('');
+  renderRank();
 }
-
-// 核心商業邏輯：計算已付、Pending AR（排除 Project Status === 'Open' 或 'Cancelled'）與亮燈標籤
-function getRecordFinancials(row) {
-  const qty = Number(row.qty || 0);
-  const unitPrice = Number(row.unitPrice || 0);
-  const totalAmount = qty * unitPrice;
-
-  const i1 = Number(row.inst1 !== undefined ? row.inst1 : (row.partialPaidAmount || 0));
-  const i2 = Number(row.inst2 || 0);
-  const i3 = Number(row.inst3 || 0);
-  const i4 = Number(row.inst4 || 0);
-  const sumPaid = i1 + i2 + i3 + i4;
-
-  const projectStatus = String(row.status || 'Open').trim();
-  const category = String(row.category || '').trim();
-
-  let displayPaidStatus = String(row.paidStatus || 'Pending').trim();
-  if (totalAmount > 0 && sumPaid >= totalAmount) {
-    displayPaidStatus = "Paid";
-  } else if (sumPaid > 0 && sumPaid < totalAmount && displayPaidStatus !== "Paid") {
-    displayPaidStatus = "Partial";
-  }
-
-  let paidRevenue = 0;
-  if (displayPaidStatus === "Paid") {
-    paidRevenue = totalAmount;
-  } else if (displayPaidStatus === "Partial") {
-    paidRevenue = sumPaid;
-  }
-
-  // Project Status 為 Open 或 Cancelled 時，不計入 Pending AR
-  const isExcludedFromAR = (projectStatus === "Open" || projectStatus === "Cancelled");
-  let pendingAR = 0;
-  if (!isExcludedFromAR && displayPaidStatus !== "Paid") {
-    pendingAR = Math.max(0, totalAmount - paidRevenue);
-  }
-
-  const isActiveProject = (category === "Project" || category === "Upgrade") &&
-                          (displayPaidStatus === "Paid" || displayPaidStatus === "Partial");
-
-  let arHtml = "";
-  if (displayPaidStatus === "Paid" || (totalAmount > 0 && sumPaid >= totalAmount)) {
-    arHtml = `<span class="badge badge-paid">✅ Cleared</span>`;
-  } else if (projectStatus === "Open") {
-    arHtml = `<span class="badge badge-neutral">⚪ Open (Not in AR)</span>`;
-  } else if (projectStatus === "Cancelled") {
-    arHtml = `<span class="badge badge-neutral">🚫 Cancelled</span>`;
-  } else if (displayPaidStatus === "Partial" || sumPaid > 0) {
-    arHtml = `<span class="badge" style="background-color: #fef3c7; color: #92400e; border: 1px solid #fde68a;">⚠️ AR: ${formatUSD(pendingAR)}</span>`;
-  } else {
-    arHtml = `<span class="badge" style="background-color: #fee2e2; color: #991b1b; border: 1px solid #fecaca;">🔴 Unpaid: ${formatUSD(pendingAR)}</span>`;
-  }
-
-  return {
-    totalAmount,
-    i1, i2, i3, i4,
-    sumPaid,
-    paidRevenue,
-    pendingAR,
-    displayPaidStatus,
-    projectStatus,
-    isActiveProject,
-    arHtml
-  };
+function renderAnnual(){
+  var y=document.getElementById('yearFilter').value,m={};
+  REC.forEach(function(r){var d=r.quoteDate||r.poStartDate;if(!d||d.slice(0,4)!==y)return;var c=m[r.company]=m[r.company]||{p:0,a:0,t:0};c.t+=r.amount;if(r.state==='Paid')c.p+=r.amount;if(r.state==='AR')c.a+=r.amount;});
+  var ks=Object.keys(m).sort(function(a,b){return m[b].t-m[a].t;});
+  document.getElementById('annual').innerHTML=ks.length?ks.map(function(k){return '<tr><td><b>'+esc(k)+'</b></td><td class="green">'+usd(m[k].p)+'</td><td class="amber">'+usd(m[k].a)+'</td><td><b>'+usd(m[k].t)+'</b></td></tr>';}).join(''):'<tr><td colspan="4">無紀錄</td></tr>';
 }
-
-// 點擊 Dashboard 卡片切換篩選
-function toggleDashboardFilter(filterType) {
-  if (activeCardFilter === filterType) {
-    activeCardFilter = null;
-  } else {
-    activeCardFilter = filterType;
-  }
-
-  document.getElementById("card-revenue")?.classList.toggle("active-filter", activeCardFilter === "revenue");
-  document.getElementById("card-pending")?.classList.toggle("active-filter", activeCardFilter === "pending");
-  document.getElementById("card-projects")?.classList.toggle("active-filter", activeCardFilter === "projects");
-
-  renderTable();
+function renderChanges(){
+  var c=D.comparison,b=c.bridge;
+  function card(t,v,s){return '<div class="chg">'+esc(t)+'<b>'+v+'</b><small>'+esc(s)+'</small></div>';}
+  var h='<div class="chg-grid">'+
+   card('舊網頁 Pending AR',usd(c.web_pending_ar),c.web_records+' 筆紀錄（TSMC '+usd(c.web_pending_ar_by_customer.TSMC)+' / UMC '+usd(c.web_pending_ar_by_customer.UMC)+'），Total Revenue '+usd(c.web_revenue))+
+   card('最新 Excel AR（invoice 級）',usd(D.meta.invoiceLevelAR),c.excel_records+' 筆紀錄；另加 open-PO labor '+usd(D.meta.openPoLaborAR))+
+   card('新增未收款（舊網頁沒有）','+'+usd(c.new_ar_not_on_web_total),c.new_ar_not_on_web.length+' 筆')+
+   card('舊網頁 Open → 現已出貨/計入 AR','+'+usd(c.web_open_now_ar_total),c.web_open_now_ar.length+' 筆 (AV1 exchange, Hitachi 4100 retrofit)')+
+   card('已收款（舊網頁仍 Pending）','−'+usd(c.cleared_paid_total),c.cleared_paid.length+' 筆已在 Excel 標示 Paid')+
+   card('金額更新','−'+usd(-b.amount_delta),c.amount_changes.length+' 筆金額與舊網頁不同')+'</div>';
+  h+='<p><b>橋接：</b> '+usd(b.web)+' − '+usd(b.minus_paid)+' (已收款) '+(b.amount_delta<0?'−':'+')+' '+usd(Math.abs(b.amount_delta))+' (金額更新) + '+usd(b.plus_new)+' (新增) + '+usd(b.plus_web_open)+' (Open→AR) = <b>'+usd(b.result)+'</b>（Excel invoice 級 AR）</p>';
+  h+='<table><thead><tr><th>項目</th><th>舊網頁</th><th>最新 Excel</th></tr></thead><tbody>'+c.amount_changes.map(function(a){return '<tr><td>'+esc(a.id+' · '+a.desc)+'</td><td>'+usd(a.web)+'</td><td>'+usd(a.excel)+'</td></tr>';}).join('')+'</tbody></table>';
+  h+='<p class="hint">結構差異：舊網頁僅有 TSMC / UMC 共 '+c.web_records+' 筆（資料存於 Google Apps Script），無 Micron / PSMC、無 Paid 紀錄、無 open-PO labor；最新 Excel 包含 TSMC、UMC、other 三張工作表共 '+c.excel_records+' 筆，並含 Processed / PR / PO / Paid 勾選狀態。'+
+    ' Excel 本身的 Chart 頁報告淨額 AR（扣除年初餘額/credit 後）：TSMC $143,539.75、UMC $155,100、other $15,800，合計 $314,439.75。</p>';
+  document.getElementById('changeBox').innerHTML=h;
 }
-
-// 清除所有篩選條件
-function clearAllFilters() {
-  activeCardFilter = null;
-  document.getElementById("card-revenue")?.classList.remove("active-filter");
-  document.getElementById("card-pending")?.classList.remove("active-filter");
-  document.getElementById("card-projects")?.classList.remove("active-filter");
-
-  const yearSel = document.getElementById("searchYear");
-  const custSel = document.getElementById("searchCustomer");
-  const kwInput = document.getElementById("searchKeyword");
-  if (yearSel) yearSel.value = "ALL";
-  if (custSel) custSel.value = "ALL";
-  if (kwInput) kwInput.value = "";
-
-  renderTable();
+function exportToExcel(){
+  if(typeof XLSX==='undefined'){alert('XLSX library not loaded');return;}
+  var rows=arItems().map(function(r){return {Company:r.company,Site:r.site,'PTW Doc No':r.docNo,'Customer PO':r.poNo,Category:r.category,Description:r.description,'Amount (USD)':r.amount,'Aging Start':r.agingDate||'','Aging Basis':r.agingBasis||'','Age (days)':r.ageDays==null?'':r.ageDays,['Overdue days (Net '+terms()+')']:overdueDays(r)==null?'':overdueDays(r),Remark:r.remark||''};});
+  var ws=XLSX.utils.json_to_sheet(rows),wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,ws,'AR Outstanding');XLSX.writeFile(wb,'PTW_AR_Outstanding_'+D.meta.referenceDate+'.xlsx');
 }
-
-// 渲染明細表格
-function renderTable() {
-  const tbody = document.getElementById("records");
-  if (!tbody) return;
-  tbody.innerHTML = "";
-
-  const selectedYear = document.getElementById("searchYear")?.value || "ALL";
-  const selectedCustomer = document.getElementById("searchCustomer")?.value || "ALL";
-  const keyword = (document.getElementById("searchKeyword")?.value || "").trim().toLowerCase();
-
-  const filteredData = recordData.filter(row => {
-    const fin = getRecordFinancials(row);
-
-    if (activeCardFilter === "revenue" && fin.paidRevenue <= 0) return false;
-    if (activeCardFilter === "pending" && fin.pendingAR <= 0) return false;
-    if (activeCardFilter === "projects" && !fin.isActiveProject) return false;
-
-    if (selectedYear !== "ALL") {
-      const rowYear = String(getYearFromRecord(row.date));
-      if (rowYear !== selectedYear) return false;
-    }
-
-    if (selectedCustomer !== "ALL") {
-      if (String(row.customer || "").trim() !== selectedCustomer) return false;
-    }
-
-    if (keyword) {
-      const searchableText = [
-        row.date, row.statusText, row.customer, row.site,
-        row.prNo, row.poNo, row.invoiceNo, row.category,
-        row.description, row.status, row.owner
-      ].join(" ").toLowerCase();
-      if (!searchableText.includes(keyword)) return false;
-    }
-
-    return true;
-  });
-
-  const countBadge = document.getElementById("recordCountBadge");
-  if (countBadge) countBadge.innerText = `顯示 ${filteredData.length} / ${recordData.length} 筆紀錄`;
-
-  if (filteredData.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="20" style="text-align:center; padding: 24px; color: #64748b;">找不到符合條件的紀錄</td></tr>';
-    return;
-  }
-
-  filteredData.forEach(row => {
-    const tr = document.createElement("tr");
-    const fin = getRecordFinancials(row);
-
-    tr.innerHTML = `
-      <td>${row.date || ''}</td>
-      <td>${row.statusText || ''}</td>
-      <td><strong>${row.customer || ''}</strong></td>
-      <td>${row.site || ''}</td>
-      <td>${row.prNo || ''}</td>
-      <td>${row.poNo || ''}</td>
-      <td>${row.invoiceNo || ''}</td>
-      <td>${row.category || ''}</td>
-      <td>${row.description || ''}</td>
-      <td><strong>${formatUSD(fin.totalAmount)}</strong></td>
-      <td>${formatUSD(fin.i1)}</td>
-      <td>${formatUSD(fin.i2)}</td>
-      <td>${formatUSD(fin.i3)}</td>
-      <td>${formatUSD(fin.i4)}</td>
-      <td><strong>${formatUSD(fin.sumPaid)}</strong></td>
-      <td><span class="badge ${getPaidBadgeClass(fin.displayPaidStatus)}">${fin.displayPaidStatus}</span></td>
-      <td>${fin.arHtml}</td>
-      <td>${fin.projectStatus}</td>
-      <td>${row.owner || ''}</td>
-      <td>
-        <div class="action-btns">
-          <button class="edit-btn" onclick="editRecord('${row.id}')">Edit</button>
-          <button class="del-btn" onclick="deleteRecord('${row.id}')">Delete</button>
-        </div>
-      </td>
-    `;
-    tbody.appendChild(tr);
-  });
-}
-
-// 解析年份
-function getYearFromRecord(dateVal) {
-  if (!dateVal) return new Date().getFullYear();
-  const str = String(dateVal).trim();
-  const match = str.match(/^(\d{4})/);
-  if (match) return Number(match[1]);
-  const y = new Date(str).getFullYear();
-  return isNaN(y) ? new Date().getFullYear() : y;
-}
-
-// 初始化年份與客戶篩選下拉選單
-function setupFiltersAndDropdowns() {
-  const years = new Set([new Date().getFullYear()]);
-  const customers = new Set();
-
-  recordData.forEach(row => {
-    if (row.date) years.add(getYearFromRecord(row.date));
-    if (row.customer) customers.add(String(row.customer).trim());
-  });
-
-  const sortedYears = Array.from(years).sort((a, b) => b - a);
-  const sortedCustomers = Array.from(customers).sort();
-
-  const yearFilter = document.getElementById("yearFilter");
-  if (yearFilter) {
-    const prevVal = yearFilter.value;
-    yearFilter.innerHTML = "";
-    sortedYears.forEach(y => {
-      const opt = document.createElement("option");
-      opt.value = y;
-      opt.textContent = y + " 年";
-      yearFilter.appendChild(opt);
-    });
-    if (prevVal && sortedYears.includes(Number(prevVal))) yearFilter.value = prevVal;
-  }
-
-  const searchYear = document.getElementById("searchYear");
-  if (searchYear) {
-    const prevSearchYear = searchYear.value;
-    searchYear.innerHTML = '<option value="ALL">所有年份 (All Years)</option>';
-    sortedYears.forEach(y => {
-      const opt = document.createElement("option");
-      opt.value = y;
-      opt.textContent = y + " 年";
-      searchYear.appendChild(opt);
-    });
-    if (prevSearchYear) searchYear.value = prevSearchYear;
-  }
-
-  const searchCustomer = document.getElementById("searchCustomer");
-  if (searchCustomer) {
-    const prevCust = searchCustomer.value;
-    searchCustomer.innerHTML = '<option value="ALL">所有客戶 (All Customers)</option>';
-    sortedCustomers.forEach(c => {
-      const opt = document.createElement("option");
-      opt.value = c;
-      opt.textContent = c;
-      searchCustomer.appendChild(opt);
-    });
-    if (prevCust) searchCustomer.value = prevCust;
-  }
-}
-
-// 渲染年度客戶收入統計
-function renderAnnualSummary() {
-  const tbody = document.getElementById("annualSummary");
-  const yearSelect = document.getElementById("yearFilter");
-  if (!tbody || !yearSelect) return;
-
-  const selectedYear = Number(yearSelect.value) || new Date().getFullYear();
-  tbody.innerHTML = "";
-
-  const customerStats = {};
-
-  recordData.forEach(row => {
-    const rowYear = getYearFromRecord(row.date);
-    if (rowYear !== selectedYear) return;
-
-    const customer = row.customer || "Unassigned";
-    if (!customerStats[customer]) {
-      customerStats[customer] = { paid: 0, pending: 0, total: 0 };
-    }
-
-    const fin = getRecordFinancials(row);
-    customerStats[customer].total += fin.totalAmount;
-    customerStats[customer].paid += fin.paidRevenue;
-    customerStats[customer].pending += fin.pendingAR;
-  });
-
-  const customers = Object.keys(customerStats).sort();
-  if (customers.length === 0) {
-    tbody.innerHTML = `<tr><td colspan="4" style="text-align:center; color:#64748b;">${selectedYear} 年無紀錄</td></tr>`;
-    return;
-  }
-
-  customers.forEach(cust => {
-    const stat = customerStats[cust];
-    const tr = document.createElement("tr");
-    tr.innerHTML = `
-      <td><strong>${cust}</strong></td>
-      <td style="color: #059669; font-weight: bold;">${formatUSD(stat.paid)}</td>
-      <td style="color: #d97706; font-weight: bold;">${formatUSD(stat.pending)}</td>
-      <td><strong>${formatUSD(stat.total)}</strong></td>
-    `;
-    tbody.appendChild(tr);
-  });
-}
-
-// 點擊 Edit 帶入舊資料並開啟彈出視窗
-function editRecord(id) {
-  const target = recordData.find(item => String(item.id).trim() === String(id).trim());
-  if (!target) return;
-
-  const fin = getRecordFinancials(target);
-
-  document.getElementById("recordId").value = target.id || "";
-  document.getElementById("date").value = target.date || "";
-  document.getElementById("statusText").value = target.statusText || "";
-  document.getElementById("customer").value = target.customer || "";
-  document.getElementById("site").value = target.site || "";
-  document.getElementById("prNo").value = target.prNo || "";
-  document.getElementById("poNo").value = target.poNo || "";
-  document.getElementById("invoiceNo").value = target.invoiceNo || "";
-  document.getElementById("category").value = target.category || "";
-  document.getElementById("description").value = target.description || "";
-  document.getElementById("qty").value = target.qty !== undefined ? target.qty : 1;
-  document.getElementById("unitPrice").value = target.unitPrice !== undefined ? target.unitPrice : 0;
-  
-  document.getElementById("inst1").value = fin.i1;
-  document.getElementById("inst2").value = fin.i2;
-  document.getElementById("inst3").value = fin.i3;
-  document.getElementById("inst4").value = fin.i4;
-
-  document.getElementById("paidStatus").value = fin.displayPaidStatus;
-  document.getElementById("status").value = target.status || "Open";
-  document.getElementById("owner").value = target.owner || "";
-
-  document.getElementById("modalTitle").innerText = "✏️ Edit Record (編輯紀錄)";
-  document.getElementById("submitBtn").innerText = "Update Record (更新)";
-  document.getElementById("recordModal").classList.add("show");
-}
-
-// 重置表單
-function resetForm() {
-  document.getElementById("recordId").value = "";
-  document.getElementById("date").valueAsDate = new Date();
-  document.getElementById("statusText").value = "";
-  document.getElementById("customer").value = "";
-  document.getElementById("site").value = "";
-  document.getElementById("prNo").value = "";
-  document.getElementById("poNo").value = "";
-  document.getElementById("invoiceNo").value = "";
-  document.getElementById("category").value = "";
-  document.getElementById("description").value = "";
-  document.getElementById("qty").value = "1";
-  document.getElementById("unitPrice").value = "0";
-  document.getElementById("inst1").value = "0";
-  document.getElementById("inst2").value = "0";
-  document.getElementById("inst3").value = "0";
-  document.getElementById("inst4").value = "0";
-  document.getElementById("paidStatus").value = "Pending";
-  document.getElementById("status").value = "Open";
-  document.getElementById("owner").value = "";
-}
-
-// 新增或更新資料（儲存後自動關閉視窗）
-async function saveRecord() {
-  const submitBtn = document.getElementById("submitBtn");
-  const recordId = document.getElementById("recordId").value;
-  
-  const customerVal = document.getElementById("customer").value;
-  if (!customerVal) {
-    alert("Please select a Customer!");
-    return;
-  }
-
-  const qty = Number(document.getElementById("qty").value || 1);
-  const unitPrice = Number(document.getElementById("unitPrice").value || 0);
-  const totalAmount = qty * unitPrice;
-  
-  const inst1 = Number(document.getElementById("inst1").value || 0);
-  const inst2 = Number(document.getElementById("inst2").value || 0);
-  const inst3 = Number(document.getElementById("inst3").value || 0);
-  const inst4 = Number(document.getElementById("inst4").value || 0);
-  const sumPaid = inst1 + inst2 + inst3 + inst4;
-
-  let paidStatusVal = document.getElementById("paidStatus").value;
-  if (totalAmount > 0 && sumPaid >= totalAmount) {
-    paidStatusVal = "Paid";
-  } else if (sumPaid > 0 && sumPaid < totalAmount) {
-    paidStatusVal = "Partial";
-  }
-
-  const payload = {
-    action: recordId ? "update" : "create",
-    id: recordId,
-    date: document.getElementById("date").value,
-    statusText: document.getElementById("statusText").value,
-    customer: customerVal,
-    site: document.getElementById("site").value,
-    prNo: document.getElementById("prNo").value,
-    poNo: document.getElementById("poNo").value,
-    invoiceNo: document.getElementById("invoiceNo").value,
-    category: document.getElementById("category").value,
-    description: document.getElementById("description").value,
-    qty: qty,
-    unitPrice: unitPrice,
-    inst1: inst1,
-    inst2: inst2,
-    inst3: inst3,
-    inst4: inst4,
-    paidStatus: paidStatusVal,
-    status: document.getElementById("status").value,
-    owner: document.getElementById("owner").value
-  };
-
-  submitBtn.disabled = true;
-  submitBtn.innerText = recordId ? "Updating..." : "Saving...";
-
-  try {
-    const res = await fetch(GAS_API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify(payload)
-    });
-
-    if (!res.ok) throw new Error("API post error");
-
-    closeModal();
-    await fetchRecords();
-  } catch (error) {
-    console.error("Error saving record:", error);
-    alert("儲存失敗，請檢查網路或 API 連線！");
-  } finally {
-    submitBtn.disabled = false;
-  }
-}
-
-// 刪除紀錄
-async function deleteRecord(id) {
-  if (!confirm("Are you sure you want to delete this record?")) return;
-
-  try {
-    await fetch(GAS_API_URL, {
-      method: "POST",
-      headers: { "Content-Type": "text/plain;charset=utf-8" },
-      body: JSON.stringify({ action: "delete", id: id })
-    });
-    await fetchRecords();
-  } catch (error) {
-    console.error("Error deleting record:", error);
-    alert("刪除失敗！");
-  }
-}
-
-// 匯出 Excel (USD)
-function exportToExcel() {
-  if (!recordData || recordData.length === 0) {
-    alert("目前沒有可匯出的紀錄！");
-    return;
-  }
-
-  if (typeof XLSX === "undefined") {
-    alert("Excel 元件載入中，請重新整理頁面後再試！");
-    return;
-  }
-
-  const exportList = recordData.map(item => {
-    const fin = getRecordFinancials(item);
-
-    return {
-      "Date (日期)": item.date || "",
-      "Status (進度狀態)": item.statusText || "",
-      "Customer (客戶)": item.customer || "",
-      "Site/Fab (廠別)": item.site || "",
-      "PR No (請購單號)": item.prNo || "",
-      "PO No (採購單號)": item.poNo || "",
-      "Invoice No (發票號碼)": item.invoiceNo || "",
-      "Category (類別)": item.category || "",
-      "Description (項目說明)": item.description || "",
-      "Qty (數量)": item.qty || 1,
-      "Unit Price (USD)": item.unitPrice || 0,
-      "Total Amount (USD)": fin.totalAmount,
-      "1st Inst (USD)": fin.i1,
-      "2nd Inst (USD)": fin.i2,
-      "3rd Inst (USD)": fin.i3,
-      "4th Inst (USD)": fin.i4,
-      "Total Paid (USD)": fin.sumPaid,
-      "Paid Status": fin.displayPaidStatus,
-      "Pending AR (USD - Excl. Open)": fin.pendingAR,
-      "Project Status": fin.projectStatus,
-      "Owner (負責人)": item.owner || ""
-    };
-  });
-
-  const worksheet = XLSX.utils.json_to_sheet(exportList);
-  const workbook = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(workbook, worksheet, "Revenue & AR (USD)");
-
-  const fileName = `PTW_Revenue_Tracker_USD_${new Date().toISOString().slice(0, 10)}.xlsx`;
-  XLSX.writeFile(workbook, fileName);
-}
-
-// 更新頂部 Dashboard KPI
-function updateDashboard() {
-  let totalRevenue = 0;
-  let pendingAR = 0;
-  let activeProjects = 0;
-
-  recordData.forEach(row => {
-    const fin = getRecordFinancials(row);
-    totalRevenue += fin.paidRevenue;
-    pendingAR += fin.pendingAR;
-    if (fin.isActiveProject) activeProjects++;
-  });
-
-  document.getElementById("revenue").innerText = formatUSD(totalRevenue);
-  document.getElementById("pending").innerText = formatUSD(pendingAR);
-  document.getElementById("projects").innerText = activeProjects;
-}
-
-function getPaidBadgeClass(status) {
-  if (status === "Paid") return "badge-paid";
-  if (status === "Partial") return "badge-partial";
-  return "badge-pending";
-}
+function renderAll(){renderKpis();renderRank();renderTable();renderChanges();}
+document.getElementById('metaRef').textContent='截至 '+D.meta.referenceDate;
+document.getElementById('noteBar').innerHTML='📌 <b>AR 定義：</b>Excel 中 Processed=TRUE 且 Paid≠TRUE（與 Excel Chart 頁 Processed − Paid 相同），另加 U OPEN PO 的 open-PO labor（已送 DO、客戶尚未驗收）。幣別：USD。<b>帳齡/Overdue 參考日 '+D.meta.referenceDate+'</b>；Excel 無 due date，Overdue 依上方 Payment Terms 假設計算。';
+fillFilters();renderAll();renderAnnual();

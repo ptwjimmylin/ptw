@@ -1,0 +1,274 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PTW Revenue & AR Tracker (USD)</title>
+    <link rel="stylesheet" href="style.css">
+    <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+</head>
+<body>
+    <header>
+        <!-- 左側：公司 Logo + 系統標題 -->
+        <div class="brand-header">
+            <img src="logo.png" alt="Company Logo" class="company-logo" onerror="this.style.display='none'">
+            <div>
+                <h1>PTW Revenue & AR Tracker (USD)</h1>
+                <span class="subtitle">Enterprise Accounts Receivable & Project Management</span>
+            </div>
+        </div>
+        <!-- 右側：新增與匯出按鈕 -->
+        <div style="display: flex; gap: 10px; align-items: center;">
+            <button type="button" class="btn-primary" onclick="openAddModal()">➕ Add Record (新增紀錄)</button>
+            <button type="button" class="btn-export" onclick="exportToExcel()">📊 Export Excel</button>
+        </div>
+    </header>
+
+    <!-- 可點擊互動 Dashboard 卡片 -->
+    <section class="dashboard">
+        <div class="card" id="card-revenue" onclick="toggleDashboardFilter('revenue')">
+            <h3>Total Revenue (USD)</h3>
+            <span class="kpi-value" id="revenue">$0</span>
+            <small class="kpi-hint">點擊篩選已收款紀錄</small>
+        </div>
+        <div class="card" id="card-pending" onclick="toggleDashboardFilter('pending')">
+            <h3>Pending AR (USD)</h3>
+            <span class="kpi-value" id="pending">$0</span>
+            <small class="kpi-hint">點擊篩選應收款 (不含 Open)</small>
+        </div>
+        <div class="card" id="card-projects" onclick="toggleDashboardFilter('projects')">
+            <h3>Active Projects</h3>
+            <span class="kpi-value" id="projects">0</span>
+            <small class="kpi-hint">點擊篩選進行中 Project / Upgrade</small>
+        </div>
+    </section>
+
+    <!-- 每年各客戶收入統計表 -->
+    <section class="table-container">
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px;">
+            <h2>Annual Revenue by Customer (年度客戶收入統計 - USD)</h2>
+            <div>
+                <label for="yearFilter" style="font-weight: 600; font-size: 13.5px; color: #1e3a8a;">Select Year: </label>
+                <select id="yearFilter" onchange="renderAnnualSummary()" style="width: auto; display: inline-block; padding: 6px 12px; border: 1px solid #93c5fd; border-radius: 6px;">
+                </select>
+            </div>
+        </div>
+        <div style="max-height: 200px; overflow-y: auto; border: 1px solid #cbd5e1; border-radius: 8px; background: #fff;">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Customer (客戶)</th>
+                        <th>Paid Revenue (已收金額 USD)</th>
+                        <th>Pending AR (應收餘額 USD)</th>
+                        <th>Total Contract Amount (合約總額 USD)</th>
+                    </tr>
+                </thead>
+                <tbody id="annualSummary">
+                    <tr><td colspan="4" style="text-align:center;">Loading summary...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- 明細紀錄與搜尋列 -->
+    <section class="table-container">
+        <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;">
+            <div style="display: flex; align-items: center; gap: 12px;">
+                <h2>Detailed Records (明細紀錄 - USD)</h2>
+                <span id="recordCountBadge" class="badge badge-neutral">0 筆紀錄</span>
+            </div>
+            <button type="button" class="btn-primary" style="padding: 7px 14px; font-size: 13px;" onclick="openAddModal()">➕ Add Record</button>
+        </div>
+
+        <div class="filter-bar">
+            <select id="searchYear" onchange="renderTable()">
+                <option value="ALL">所有年份 (All Years)</option>
+            </select>
+
+            <select id="searchCustomer" onchange="renderTable()">
+                <option value="ALL">所有客戶 (All Customers)</option>
+            </select>
+
+            <input type="text" id="searchKeyword" class="search-box" placeholder="🔍 搜尋 PR / PO / Invoice / 廠別 / 說明 / 負責人..." oninput="renderTable()">
+
+            <button type="button" class="btn-secondary" style="padding: 8px 14px; font-size: 13px;" onclick="clearAllFilters()">清除篩選 (Reset)</button>
+        </div>
+
+        <div class="table-scroll">
+            <table>
+                <thead>
+                    <tr>
+                        <th>Date</th>
+                        <th>Status (進度)</th>
+                        <th>Customer</th>
+                        <th>Site (廠別)</th>
+                        <th>PR No</th>
+                        <th>PO No</th>
+                        <th>Invoice No</th>
+                        <th>Category</th>
+                        <th>Description</th>
+                        <th>Total Amount (USD)</th>
+                        <th>1st Inst</th>
+                        <th>2nd Inst</th>
+                        <th>3rd Inst</th>
+                        <th>4th Inst</th>
+                        <th>Total Paid</th>
+                        <th>Paid Status</th>
+                        <th>AR Warning (應收亮燈)</th>
+                        <th>Project Status</th>
+                        <th>Owner</th>
+                        <th>Action</th>
+                    </tr>
+                </thead>
+                <tbody id="records">
+                    <tr><td colspan="20" style="text-align:center;">Loading data...</td></tr>
+                </tbody>
+            </table>
+        </div>
+    </section>
+
+    <!-- 新增 / 編輯 彈出視窗 (Modal) -->
+    <div id="recordModal" class="modal-overlay" onclick="closeModalOnBackdrop(event)">
+        <div class="modal-box">
+            <div class="modal-header">
+                <h2 id="modalTitle">➕ Add New Record (新增紀錄)</h2>
+                <button type="button" class="modal-close" onclick="closeModal()">✕</button>
+            </div>
+
+            <input type="hidden" id="recordId" value="">
+
+            <div class="form-grid">
+                <div class="form-group">
+                    <label for="date">Date (日期)</label>
+                    <input type="date" id="date">
+                </div>
+
+                <div class="form-group">
+                    <label for="statusText">Status (進度說明)</label>
+                    <input type="text" id="statusText" placeholder="填寫進度狀態">
+                </div>
+
+                <div class="form-group">
+                    <label for="customer">Customer (客戶) *</label>
+                    <select id="customer">
+                        <option value="">Select Customer</option>
+                        <option>TSMC</option>
+                        <option>UMC</option>
+                        <option>Micron</option>
+                        <option>Nanya</option>
+                        <option>VIS</option>
+                        <option>PSMC</option>
+                        <option>Winbond</option>
+                        <option>Macronix</option>
+                        <option>ASE</option>
+                        <option>SPIL</option>
+                        <option>PTI</option>
+                        <option>KYEC</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="site">Site/Fab (廠別)</label>
+                    <input type="text" id="site" placeholder="如 F12 / Fab18">
+                </div>
+
+                <div class="form-group">
+                    <label for="prNo">PR No (請購單號)</label>
+                    <input type="text" id="prNo" placeholder="PR No">
+                </div>
+
+                <div class="form-group">
+                    <label for="poNo">PO No (採購單號)</label>
+                    <input type="text" id="poNo" placeholder="PO No">
+                </div>
+
+                <div class="form-group">
+                    <label for="invoiceNo">Invoice No (發票號碼)</label>
+                    <input type="text" id="invoiceNo" placeholder="Invoice No">
+                </div>
+
+                <div class="form-group">
+                    <label for="category">Category (類別)</label>
+                    <select id="category">
+                        <option value="">Select Category</option>
+                        <option>Project</option>
+                        <option>Service Labor</option>
+                        <option>Parts</option>
+                        <option>Repair</option>
+                        <option>Install</option>
+                        <option>Training</option>
+                        <option>Upgrade</option>
+                        <option>Credit</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="description">Description (項目說明)</label>
+                    <input type="text" id="description" placeholder="Description">
+                </div>
+
+                <div class="form-group">
+                    <label for="qty">Qty (數量)</label>
+                    <input type="number" id="qty" value="1" min="1" placeholder="Qty" oninput="autoUpdatePaidStatus()">
+                </div>
+
+                <div class="form-group">
+                    <label for="unitPrice">Unit Price (美金單價 USD)</label>
+                    <input type="number" id="unitPrice" value="0" min="0" step="0.01" placeholder="Unit Price" oninput="autoUpdatePaidStatus()">
+                </div>
+
+                <div class="form-group">
+                    <label for="inst1">1st Installment (第 1 期 USD)</label>
+                    <input type="number" id="inst1" value="0" min="0" step="0.01" placeholder="第 1 期款" oninput="autoUpdatePaidStatus()">
+                </div>
+
+                <div class="form-group">
+                    <label for="inst2">2nd Installment (第 2 期 USD)</label>
+                    <input type="number" id="inst2" value="0" min="0" step="0.01" placeholder="第 2 期款" oninput="autoUpdatePaidStatus()">
+                </div>
+
+                <div class="form-group">
+                    <label for="inst3">3rd Installment (第 3 期 USD)</label>
+                    <input type="number" id="inst3" value="0" min="0" step="0.01" placeholder="第 3 期款" oninput="autoUpdatePaidStatus()">
+                </div>
+
+                <div class="form-group">
+                    <label for="inst4">4th Installment (第 4 期 USD)</label>
+                    <input type="number" id="inst4" value="0" min="0" step="0.01" placeholder="第 4 期款" oninput="autoUpdatePaidStatus()">
+                </div>
+
+                <div class="form-group">
+                    <label for="paidStatus">Paid Status (付款狀態)</label>
+                    <select id="paidStatus">
+                        <option value="Pending" selected>Pending</option>
+                        <option value="Paid">Paid</option>
+                        <option value="Partial">Partial</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="status">Project Status (專案狀態)</label>
+                    <select id="status">
+                        <option value="Open">Open</option>
+                        <option value="In Progress">In Progress</option>
+                        <option value="Closed">Closed</option>
+                        <option value="Cancelled">Cancelled</option>
+                    </select>
+                </div>
+
+                <div class="form-group">
+                    <label for="owner">Owner (負責人)</label>
+                    <input type="text" id="owner" placeholder="填寫負責人姓名">
+                </div>
+            </div>
+
+            <div class="modal-footer">
+                <button type="button" class="btn-secondary" onclick="closeModal()">Cancel (取消)</button>
+                <button type="button" id="submitBtn" class="btn-primary" onclick="saveRecord()">Save Record (儲存)</button>
+            </div>
+        </div>
+    </div>
+
+    <script src="app.js"></script>
+</body>
+</html>
