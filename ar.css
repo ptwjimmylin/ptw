@@ -29,3 +29,31 @@ th.sortable:hover{background:#dbeafe}
 #changeBox .chg{background:#fff;border:1px solid #cbd5e1;border-radius:10px;padding:12px 14px}
 #changeBox .chg b{display:block;font-size:18px;margin-top:4px}
 .badge{display:inline-block;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;white-space:nowrap}
+
+.header-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.btn-compact{padding:7px 14px;font-size:13px}
+.btn-reset{padding:9px 14px;background:#fff;color:#9a3412;border:1px solid #fdba74;border-radius:8px;cursor:pointer;font-size:13px;font-weight:600}
+.btn-reset:hover{background:#fff7ed}
+.head-row-left{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+.local-edit-bar{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:#fffbeb;border:1px solid #fcd34d;border-radius:10px;padding:8px 14px;margin:-6px 0 16px;font-size:12.5px;color:#92400e}
+.local-edit-bar[hidden]{display:none}
+.badge-local{background:#fef3c7;color:#92400e;border:1px solid #fcd34d}
+.paid-btn{background:#059669;color:#fff;border:none;padding:4px 8px;border-radius:5px;cursor:pointer;font-size:12px;font-weight:600}
+.paid-btn:hover{background:#047857}
+#detailTable .edit-btn,#detailTable .del-btn,#detailTable .paid-btn{padding:4px 8px;font-size:12px}
+#detailTable .action-btns{gap:4px}
+#detailTable th,#detailTable td{padding:8px 9px}
+#detailTable .desc-cell{white-space:normal;min-width:140px;max-width:220px}
+.openpo-tag{margin-top:4px;font-size:11px;color:#7c3aed;font-weight:600}
+.form-span-2{grid-column:span 2}
+@media(max-width:700px){.form-span-2{grid-column:span 1}}
+.custom-company{margin-top:6px}
+.flag-panel{background:#f8fafc;border:1px solid #dbeafe;border-radius:10px;padding:12px 14px;margin-bottom:16px}
+.flag-panel-title{font-size:13px;font-weight:700;color:#1e3a8a;margin-bottom:4px}
+.flag-row{display:flex;flex-wrap:wrap;gap:10px 16px;margin:8px 0}
+.flag-check{display:flex;align-items:center;gap:6px;font-size:13px;color:#334155;font-weight:600}
+.flag-check input{width:16px;height:16px}
+.quick-status{display:flex;gap:8px;flex-wrap:wrap}
+#detailTable td:first-child,#detailTable th:first-child{white-space:nowrap;position:sticky;left:0;background:#fff;box-shadow:8px 0 8px -8px rgba(15,23,42,.18)}
+#detailTable th:first-child{background:#f8fafc;z-index:3}
+#detailTable tbody tr:hover td:first-child{background:#f0f9ff}
