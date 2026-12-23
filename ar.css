@@ -54,3 +54,6 @@ th.sortable:hover{background:#dbeafe}
 .flag-check input{width:16px;height:16px}
 .quick-status{display:flex;gap:8px;flex-wrap:wrap}
 #detailTable td:last-child{white-space:nowrap}
+#detailTable th:last-child,#detailTable td:last-child{position:sticky;right:0;background:#fff;box-shadow:-8px 0 8px -8px rgba(15,23,42,.18)}
+#detailTable th:last-child{background:#f8fafc;z-index:3}
+#detailTable tbody tr:hover td:last-child{background:#f0f9ff}
