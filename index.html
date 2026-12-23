@@ -17,18 +17,24 @@
       <span class="subtitle">Enterprise Accounts Receivable &amp; Project Management · 資料來源：最新 Excel（<span id="metaRef"></span>）</span>
     </div>
   </div>
-  <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap">
+  <div class="header-actions">
     <label class="terms-label">付款條件 Payment Terms
       <select id="terms" onchange="renderAll()">
         <option value="30" selected>Net 30</option><option value="45">Net 45</option><option value="60">Net 60</option><option value="90">Net 90</option>
       </select>
     </label>
+    <button type="button" class="btn-primary" onclick="openAddModal()">➕ Add New Record (新增紀錄)</button>
     <button type="button" class="btn-export" onclick="exportToExcel()">📊 Export Excel</button>
+    <button type="button" class="btn-reset" id="resetBaselineBtn" onclick="resetToBaseline()">↺ Reset to Excel Baseline (重置回原始資料)</button>
     <a class="btn-secondary legacy-link" href="legacy/index.html">舊版 Tracker</a>
   </div>
 </header>
 
 <div class="note-bar" id="noteBar"></div>
+<div class="local-edit-bar" id="localEditBar" hidden>
+  <span class="badge badge-local" id="localEditBadge">本機編輯已啟用 Local edits active</span>
+  <span id="localEditNote">變更已自動儲存於這個瀏覽器的 localStorage，重新整理後仍會保留。按「Reset to Excel Baseline」可還原原始 Excel 資料。</span>
+</div>
 
 <section class="dashboard" id="kpis"></section>
 
@@ -43,7 +49,13 @@
 </section>
 
 <section class="table-container">
-  <div class="head-row"><h2>未收款明細 Detailed AR Items</h2><span id="recordCountBadge" class="badge badge-neutral">0</span></div>
+  <div class="head-row">
+    <div class="head-row-left">
+      <h2>未收款明細 Detailed AR Items</h2>
+      <span id="recordCountBadge" class="badge badge-neutral">0</span>
+    </div>
+    <button type="button" class="btn-primary btn-compact" onclick="openAddModal()">➕ Add New Record (新增紀錄)</button>
+  </div>
   <div class="filter-bar">
     <select id="fState" onchange="renderTable()">
       <option value="AR" selected>只看 AR Outstanding（未收款）</option>
@@ -75,8 +87,106 @@
 
 <section class="table-container" id="changes">
   <h2>🔁 與舊版網頁 (Google Sheet 資料) 的差異</h2>
+  <p class="hint" id="changeHint">此區塊顯示原始 Excel 與舊版網頁的差異，不受本機新增／編輯／刪除影響。</p>
   <div id="changeBox"></div>
 </section>
+
+<div id="recordModal" class="modal-overlay" onclick="closeModalOnBackdrop(event)">
+  <div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-header">
+      <h2 id="modalTitle">➕ Add New Record (新增紀錄)</h2>
+      <button type="button" class="modal-close" onclick="closeModal()" aria-label="Close">✕</button>
+    </div>
+
+    <input type="hidden" id="recordId" value="">
+    <p class="hint" id="openPoHint" hidden>此筆為 Open-PO labor（U OPEN PO 手動金額）。可編輯金額、狀態旗標與備註；標記 Paid 後會移出 AR Outstanding。</p>
+
+    <div class="form-grid">
+      <div class="form-group">
+        <label for="companySelect">Company / Customer (客戶) *</label>
+        <select id="companySelect" onchange="onCompanySelect()">
+          <option value="">Select Company</option>
+          <option>TSMC</option>
+          <option>UMC</option>
+          <option>Micron</option>
+          <option>PSMC</option>
+          <option value="__custom__">Other / 自訂...</option>
+        </select>
+        <input type="text" id="companyCustom" class="custom-company" placeholder="輸入客戶名稱" hidden>
+      </div>
+      <div class="form-group">
+        <label for="site">Fab / Plant / Site (廠別)</label>
+        <input type="text" id="site" placeholder="如 15A / 8F / Fab12">
+      </div>
+      <div class="form-group">
+        <label for="docNo">PTW Doc #</label>
+        <input type="text" id="docNo" placeholder="TW-26-xxxx-OC">
+      </div>
+      <div class="form-group">
+        <label for="poNo">Customer PO #</label>
+        <input type="text" id="poNo" placeholder="Customer PO">
+      </div>
+      <div class="form-group">
+        <label for="category">Category (類別)</label>
+        <select id="category">
+          <option value="">Select Category</option>
+          <option>Parts</option>
+          <option>Labor services</option>
+          <option>Project</option>
+          <option>Labor (open PO)</option>
+        </select>
+      </div>
+      <div class="form-group">
+        <label for="amount">Amount (USD) *</label>
+        <input type="number" id="amount" min="0" step="0.01" placeholder="0">
+      </div>
+      <div class="form-group form-span-2">
+        <label for="description">Description (項目說明)</label>
+        <input type="text" id="description" placeholder="Description">
+      </div>
+      <div class="form-group">
+        <label for="quoteDate">Quote Date (報價日)</label>
+        <input type="date" id="quoteDate">
+      </div>
+      <div class="form-group">
+        <label for="poStartDate">PO Date (PO / 開工日)</label>
+        <input type="date" id="poStartDate">
+      </div>
+      <div class="form-group">
+        <label for="deliveredDate">Delivered Date (交貨日)</label>
+        <input type="date" id="deliveredDate">
+      </div>
+      <div class="form-group">
+        <label for="tiDate">TI Date (發票日)</label>
+        <input type="date" id="tiDate">
+      </div>
+      <div class="form-group form-span-2">
+        <label for="remark">Remarks (備註)</label>
+        <input type="text" id="remark" placeholder="Remarks">
+      </div>
+    </div>
+
+    <div class="flag-panel">
+      <div class="flag-panel-title">Status flags (進度旗標)</div>
+      <p class="hint">AR Outstanding = Processed 且尚未 Paid。Paid 會移出應收並計入 Paid Revenue。</p>
+      <div class="flag-row">
+        <label class="flag-check"><input type="checkbox" id="flagProcessed" onchange="syncPaidShortcut()"> Processed (已處理 / 已出貨)</label>
+        <label class="flag-check"><input type="checkbox" id="flagPr"> PR (已開請購)</label>
+        <label class="flag-check"><input type="checkbox" id="flagPo"> PO (已收採購單)</label>
+        <label class="flag-check"><input type="checkbox" id="flagPaid" onchange="syncPaidShortcut()"> Paid (已收款)</label>
+      </div>
+      <div class="quick-status">
+        <button type="button" class="btn-secondary btn-compact" onclick="setModalPaid(true)">Mark Paid (標記已收)</button>
+        <button type="button" class="btn-secondary btn-compact" onclick="setModalPaid(false)">Mark Unpaid (標記未收)</button>
+      </div>
+    </div>
+
+    <div class="modal-footer">
+      <button type="button" class="btn-secondary" onclick="closeModal()">Cancel (取消)</button>
+      <button type="button" id="submitBtn" class="btn-primary" onclick="saveRecord()">Save Record (儲存)</button>
+    </div>
+  </div>
+</div>
 
 <script src="data.js"></script>
 <script src="app.js"></script>
